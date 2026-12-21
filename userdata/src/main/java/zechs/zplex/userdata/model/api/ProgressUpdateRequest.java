@@ -2,6 +2,7 @@ package zechs.zplex.userdata.model.api;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import zechs.zplex.common.model.MediaType;
 
 public record ProgressUpdateRequest(
@@ -9,6 +10,7 @@ public record ProgressUpdateRequest(
         MediaType mediaType,
 
         @NotNull(message = "tmdbId is required")
+        @Positive(message = "tmdbId must be positive")
         Integer tmdbId,
 
         @Min(value = 0, message = "seasonNumber must be >= 0")
@@ -23,7 +25,9 @@ public record ProgressUpdateRequest(
 
         @NotNull(message = "durationMs is required")
         @Min(value = 0, message = "durationMs must be >= 0")
-        Long durationMs
+        Long durationMs,
+
+        Boolean completed
 ) {
     public int seasonNumberOrZero() {
         return seasonNumber == null ? 0 : seasonNumber;

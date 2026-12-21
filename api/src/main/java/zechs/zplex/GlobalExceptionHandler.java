@@ -11,6 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import jakarta.validation.ConstraintViolationException;
 import zechs.zplex.common.model.ErrorResponse;
@@ -52,9 +53,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         ErrorResponse error = ex instanceof MethodArgumentNotValidException invalid
                 ? ErrorResponse.of(HttpStatus.BAD_REQUEST, validationMessage(invalid))
                 : ErrorResponse.of(status);
+        if (ex instanceof ResponseStatusException expected && status.is4xxClientError()) {
+            logger.log(Level.FINE, "Request rejected ({0})", status.value());
+            if (expected.getReason() != null) {
+                error = new ErrorResponse(error.code(), expected.getReason());
+            }
+        }
         HttpHeaders responseHeaders = new HttpHeaders();
         responseHeaders.putAll(headers);
         responseHeaders.setContentType(MediaType.APPLICATION_JSON);
+        if (status.value() == HttpStatus.UNAUTHORIZED.value()) {
+            responseHeaders.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        }
         return super.handleExceptionInternal(ex, error, responseHeaders, status, request);
     }
 

@@ -1,11 +1,12 @@
 package zechs.zplex.userdata.model.api;
 
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 
 import java.util.List;
 
 public record PlaylistReorderRequest(
-        @NotEmpty(message = "itemIds is required")
-        List<Long> itemIds
+        @NotNull(message = "itemIds is required")
+        List<@NotNull @Positive Long> itemIds
 ) {
 }

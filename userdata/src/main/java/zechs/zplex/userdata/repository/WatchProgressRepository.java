@@ -11,10 +11,12 @@ public interface WatchProgressRepository extends JpaRepository<WatchProgress, Lo
 
     List<WatchProgress> findByUsernameOrderByUpdatedAtDesc(String username);
 
+    List<WatchProgress> findByUsernameAndResumeVisibleTrueOrderByUpdatedAtDesc(String username);
+
     Optional<WatchProgress> findByUsernameAndTmdbIdAndMediaTypeAndSeasonNumberAndEpisodeNumber(
             String username, Integer tmdbId, MediaType mediaType, int seasonNumber, int episodeNumber);
 
     void deleteByUsernameAndTmdbIdAndMediaType(String username, Integer tmdbId, MediaType mediaType);
 
-    long deleteByIdAndUsername(Long id, String username);
+    Optional<WatchProgress> findByIdAndUsername(Long id, String username);
 }

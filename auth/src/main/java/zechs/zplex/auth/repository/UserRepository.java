@@ -24,6 +24,10 @@ public interface UserRepository extends JpaRepository<User, String> {
     @Query("select u from User u where u.accountId = :accountId")
     Optional<User> lockByAccountId(UUID accountId);
 
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select u from User u where u.accountId = :accountId")
+    Optional<User> shareLockByAccountId(UUID accountId);
+
     @Query(value = """
             SELECT u.* FROM users u JOIN auth_sessions s ON s.account_id = u.account_id
             WHERE u.account_id = :accountId AND s.id = :sessionId

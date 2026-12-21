@@ -2,6 +2,7 @@ package zechs.zplex.userdata.model.api;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import zechs.zplex.common.model.MediaType;
 
 public record PlayedRequest(
@@ -9,6 +10,7 @@ public record PlayedRequest(
         MediaType mediaType,
 
         @NotNull(message = "tmdbId is required")
+        @Positive(message = "tmdbId must be positive")
         Integer tmdbId,
 
         @Min(value = 0, message = "seasonNumber must be >= 0")

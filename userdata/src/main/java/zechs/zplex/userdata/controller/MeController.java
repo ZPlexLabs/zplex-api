@@ -32,14 +32,9 @@ import zechs.zplex.userdata.service.PlayedService;
 import zechs.zplex.userdata.service.WatchProgressService;
 import zechs.zplex.userdata.service.WatchlistService;
 
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
 @RestController
 @RequestMapping("/api/me")
 public class MeController {
-
-    private static final Logger LOGGER = Logger.getLogger(MeController.class.getName());
 
     private final WatchProgressService watchProgressService;
     private final WatchlistService watchlistService;
@@ -67,15 +62,8 @@ public class MeController {
     })
     public ResponseEntity<?> updateProgress(@Valid @RequestBody ProgressUpdateRequest request,
                                             @AuthenticationPrincipal User user) {
-        try {
-            watchProgressService.upsertProgress(user.getUsername(), request);
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while saving watch progress", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        watchProgressService.upsertProgress(user.getAccountId(), request);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/continue-watching")
@@ -95,14 +83,7 @@ public class MeController {
             )
     })
     public ResponseEntity<?> continueWatching(@AuthenticationPrincipal User user) {
-        try {
-            return ResponseEntity.ok(watchProgressService.getContinueWatching(user.getUsername()));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching continue-watching", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        return ResponseEntity.ok(watchProgressService.getContinueWatching(user.getAccountId()));
     }
 
     @GetMapping("/history")
@@ -122,14 +103,7 @@ public class MeController {
             )
     })
     public ResponseEntity<?> history(@AuthenticationPrincipal User user) {
-        try {
-            return ResponseEntity.ok(watchProgressService.getHistory(user.getUsername()));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching watch history", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        return ResponseEntity.ok(watchProgressService.getHistory(user.getAccountId()));
     }
 
     @DeleteMapping("/continue-watching/{id}")
@@ -146,17 +120,9 @@ public class MeController {
     })
     public ResponseEntity<?> dismissContinueWatching(@PathVariable Long id,
                                                      @AuthenticationPrincipal User user) {
-        try {
-            boolean removed = watchProgressService.dismiss(user.getUsername(), id);
-            return removed
-                    ? ResponseEntity.status(HttpStatus.NO_CONTENT).build()
-                    : ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while dismissing continue-watching item", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        return watchProgressService.dismiss(user.getAccountId(), id)
+                ? ResponseEntity.noContent().build()
+                : ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND));
     }
 
     @GetMapping("/watchlist")
@@ -176,14 +142,7 @@ public class MeController {
             )
     })
     public ResponseEntity<?> watchlist(@AuthenticationPrincipal User user) {
-        try {
-            return ResponseEntity.ok(watchlistService.list(user.getUsername()));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching watchlist", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        return ResponseEntity.ok(watchlistService.list(user.getAccountId()));
     }
 
     @PostMapping("/watchlist")
@@ -200,15 +159,8 @@ public class MeController {
     })
     public ResponseEntity<?> addToWatchlist(@Valid @RequestBody WatchlistRequest request,
                                             @AuthenticationPrincipal User user) {
-        try {
-            watchlistService.add(user.getUsername(), request.mediaType(), request.tmdbId());
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while adding to watchlist", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        watchlistService.add(user.getAccountId(), request.mediaType(), request.tmdbId());
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/watchlist/{mediaType}/{tmdbId}")
@@ -225,15 +177,8 @@ public class MeController {
     public ResponseEntity<?> removeFromWatchlist(@PathVariable zechs.zplex.common.model.MediaType mediaType,
                                                  @PathVariable Integer tmdbId,
                                                  @AuthenticationPrincipal User user) {
-        try {
-            watchlistService.remove(user.getUsername(), mediaType, tmdbId);
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while removing from watchlist", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        watchlistService.remove(user.getAccountId(), mediaType, tmdbId);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/played")
@@ -253,14 +198,7 @@ public class MeController {
             )
     })
     public ResponseEntity<?> played(@AuthenticationPrincipal User user) {
-        try {
-            return ResponseEntity.ok(playedService.list(user.getUsername()));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching played", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        return ResponseEntity.ok(playedService.list(user.getAccountId()));
     }
 
     @PostMapping("/played")
@@ -277,16 +215,8 @@ public class MeController {
     })
     public ResponseEntity<?> markPlayed(@Valid @RequestBody PlayedRequest request,
                                         @AuthenticationPrincipal User user) {
-        try {
-            playedService.markPlayed(user.getUsername(), request.mediaType(), request.tmdbId(),
-                    request.seasonNumberOrZero(), request.episodeNumberOrZero());
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while marking played", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        playedService.markPlayed(user.getAccountId(), request);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/played/{mediaType}/{tmdbId}")
@@ -305,14 +235,7 @@ public class MeController {
                                           @RequestParam(defaultValue = "0") int seasonNumber,
                                           @RequestParam(defaultValue = "0") int episodeNumber,
                                           @AuthenticationPrincipal User user) {
-        try {
-            playedService.unmarkPlayed(user.getUsername(), mediaType, tmdbId, seasonNumber, episodeNumber);
-            return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while unmarking played", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+        playedService.unmarkPlayed(user.getAccountId(), mediaType, tmdbId, seasonNumber, episodeNumber);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,7 +1,9 @@
 package zechs.zplex.userdata.service;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import zechs.zplex.common.model.MediaType;
 import zechs.zplex.userdata.model.Playlist;
 import zechs.zplex.userdata.model.PlaylistItem;
@@ -12,48 +14,51 @@ import zechs.zplex.userdata.repository.PlaylistItemRepository;
 import zechs.zplex.userdata.repository.PlaylistRepository;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Function;
 
 @Service
+@Transactional
 public class PlaylistService {
 
     private final PlaylistRepository playlistRepository;
     private final PlaylistItemRepository playlistItemRepository;
+    private final WatchStateOwner owner;
 
     public PlaylistService(PlaylistRepository playlistRepository,
-                           PlaylistItemRepository playlistItemRepository) {
+                           PlaylistItemRepository playlistItemRepository, WatchStateOwner owner) {
         this.playlistRepository = playlistRepository;
         this.playlistItemRepository = playlistItemRepository;
+        this.owner = owner;
     }
 
-    @Transactional
-    public PlaylistResponse create(String username, String name) {
+    public PlaylistResponse create(UUID accountId, String name) {
         Instant now = Instant.now();
         Playlist playlist = new Playlist();
-        playlist.setUsername(username);
+        playlist.setUsername(owner.forWrite(accountId).getUsername());
         playlist.setName(name);
         playlist.setCreatedAt(now);
         playlist.setUpdatedAt(now);
         return PlaylistResponse.from(playlistRepository.save(playlist));
     }
 
-    public List<PlaylistResponse> list(String username) {
-        return playlistRepository.findByUsernameOrderByUpdatedAtDesc(username).stream()
+    public List<PlaylistResponse> list(UUID accountId) {
+        return playlistRepository.findByUsernameOrderByUpdatedAtDesc(owner.forRead(accountId)).stream()
                 .map(PlaylistResponse::from)
                 .toList();
     }
 
-    public Optional<PlaylistDetailResponse> get(String username, Long playlistId) {
-        return playlistRepository.findByIdAndUsername(playlistId, username)
+    public Optional<PlaylistDetailResponse> get(UUID accountId, Long playlistId) {
+        return playlistRepository.findByIdAndUsername(playlistId, owner.forRead(accountId))
                 .map(playlist -> PlaylistDetailResponse.from(playlist, itemsOf(playlistId)));
     }
 
-    @Transactional
-    public boolean rename(String username, Long playlistId, String name) {
-        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, username);
+    public boolean rename(UUID accountId, Long playlistId, String name) {
+        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
         if (found.isEmpty()) {
             return false;
         }
@@ -64,20 +69,17 @@ public class PlaylistService {
         return true;
     }
 
-    @Transactional
-    public boolean delete(String username, Long playlistId) {
-        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, username);
+    public boolean delete(UUID accountId, Long playlistId) {
+        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
         if (found.isEmpty()) {
             return false;
         }
-        playlistItemRepository.deleteByPlaylistId(playlistId);
         playlistRepository.delete(found.get());
         return true;
     }
 
-    @Transactional
-    public boolean addItem(String username, Long playlistId, MediaType mediaType, Integer tmdbId) {
-        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, username);
+    public boolean addItem(UUID accountId, Long playlistId, MediaType mediaType, Integer tmdbId) {
+        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
         if (found.isEmpty()) {
             return false;
         }
@@ -97,9 +99,8 @@ public class PlaylistService {
         return true;
     }
 
-    @Transactional
-    public boolean removeItem(String username, Long playlistId, Long itemId) {
-        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, username);
+    public boolean removeItem(UUID accountId, Long playlistId, Long itemId) {
+        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
         if (found.isEmpty()) {
             return false;
         }
@@ -110,24 +111,25 @@ public class PlaylistService {
         return removed;
     }
 
-    @Transactional
-    public boolean reorder(String username, Long playlistId, List<Long> itemIds) {
-        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, username);
+    public boolean reorder(UUID accountId, Long playlistId, List<Long> itemIds) {
+        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
         if (found.isEmpty()) {
             return false;
         }
         Map<Long, PlaylistItem> byId = playlistItemRepository.findByPlaylistIdOrderByPositionAsc(playlistId).stream()
                 .collect(java.util.stream.Collectors.toMap(PlaylistItem::getId, Function.identity()));
-        int position = 0;
-        for (Long itemId : itemIds) {
-            PlaylistItem item = byId.get(itemId);
-            if (item != null) {
-                item.setPosition(position++);
-            }
+        if (itemIds.size() != byId.size() || !new HashSet<>(itemIds).equals(byId.keySet())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "List each playlist item exactly once.");
         }
-        playlistItemRepository.saveAll(byId.values());
+        for (int position = 0; position < itemIds.size(); position++) {
+            byId.get(itemIds.get(position)).setPosition(position);
+        }
         touch(found.get());
         return true;
+    }
+
+    private Optional<Playlist> lockPlaylist(UUID accountId, Long playlistId) {
+        return playlistRepository.findByIdAndUsername(playlistId, owner.forWrite(accountId).getUsername());
     }
 
     private List<PlaylistItemResponse> itemsOf(Long playlistId) {

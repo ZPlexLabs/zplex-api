@@ -1,6 +1,7 @@
 package zechs.zplex.auth.service;
 
 
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zechs.zplex.auth.exception.*;
@@ -33,12 +34,14 @@ public class UserService {
     private final UserRepository userRepository;
     private final UserBlacklistRepository userBlacklistRepository;
     private final TokenService tokenService;
+    private final JdbcClient jdbc;
 
     public UserService(UserRepository userRepository, UserBlacklistRepository userBlacklistRepository,
-                       TokenService tokenService) {
+                       TokenService tokenService, JdbcClient jdbc) {
         this.userRepository = userRepository;
         this.userBlacklistRepository = userBlacklistRepository;
         this.tokenService = tokenService;
+        this.jdbc = jdbc;
     }
 
     @Transactional
@@ -152,7 +155,9 @@ public class UserService {
 
     @Transactional
     public void deleteUser(String username) throws UserDoesNotExist {
-        userRepository.delete(lockUser(username));
+        User user = lockUser(username);
+        jdbc.sql("DELETE FROM refresh_tokens WHERE user_id = ?").param(user.getUsername()).update();
+        userRepository.delete(user);
         logger.log(Level.INFO, "Deleted user: " + username);
     }
 

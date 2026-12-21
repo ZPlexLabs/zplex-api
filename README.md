@@ -40,7 +40,7 @@ The first admin receives all supported capabilities immediately.
 | `PUT /api/auth/admin/users/{username}/access` | `{ allowedLibraries: int[], maxRatingRank: int, allowUnrated: bool }` | Set library scope + rating ceiling |
 | `POST /api/auth/admin/users/{username}/blacklist` | `{ mediaType: SHOW\|MOVIE, tmdbId: int }` | Hide a specific title from the user |
 | `DELETE /api/auth/admin/users/{username}/blacklist/{mediaType}/{tmdbId}` | — | Remove a blacklist entry |
-| `DELETE /api/auth/admin/users/{username}` | — | Delete a user (admin account protected) |
+| `DELETE /api/auth/admin/users/{username}` | — | Delete an account and its sessions, blacklist, watch state, and playlists (bootstrap admin protected) |
 
 Library ids: `1 = MOVIES`, `2 = SHOWS`. Rating ranks are served by `GET /api/config`
 (`ratingRanks`). Effective visibility = within `allowedLibraries` AND rating rank ≤
@@ -118,14 +118,21 @@ for safe range retries.
 
 ## 📺 Watch state (`/api/me`)
 
-Per-user, server-side watch state is keyed only by the username of the authenticated account
-(module `userdata`). These endpoints accept no client-supplied username or user id:
+Watch-state operations resolve the authenticated account's stable ID and never accept a
+client-supplied username or user ID. Concurrent writes for one account are serialized in
+PostgreSQL. Deleting the account also deletes its watch data and playlist items; recreating
+the username starts with an empty account.
+
+Progress and played updates require a playable movie or episode; watchlist adds require
+a visible title. A show episode needs both season and episode numbers (season `0` is
+allowed for specials). For movies omit both or set both to `0`. Inaccessible and missing
+titles return the same `404`.
 
 | Endpoint | Body / Response | Description |
 |----------|-----------------|-------------|
-| `PUT /api/me/progress` | `{ mediaType, tmdbId, seasonNumber?, episodeNumber?, progressMs, durationMs }` | Upsert resume position (season/episode default `0` for movies); auto-marks played at ≥90% |
-| `GET /api/me/continue-watching` | `ContinueWatchingItem[]` | In-progress titles (finished items at ≥90% are excluded), newest first |
-| `DELETE /api/me/continue-watching/{id}` | — | Dismiss a resumed title (scoped to the caller; `404` if not theirs) |
+| `PUT /api/me/progress` | `{ mediaType, tmdbId, seasonNumber?, episodeNumber?, progressMs, durationMs, completed? }` | Save position; known duration auto-marks played at ≥90%. Use `durationMs: 0` for unknown duration and `completed: true` when the player reports completion. |
+| `GET /api/me/continue-watching` | `ContinueWatchingItem[]` | Visible resume positions, newest first |
+| `DELETE /api/me/continue-watching/{id}` | — | Hide the resume position without deleting its history (`404` if not the caller's entry) |
 | `GET /api/me/history` | `ContinueWatchingItem[]` | Full watch history (all titles with a resume position), newest first |
 | `GET /api/me/watchlist` | `WatchlistItemResponse[]` | Watchlist, newest first |
 | `POST /api/me/watchlist` | `{ mediaType, tmdbId }` | Add a title to the watchlist (idempotent) |
@@ -133,6 +140,10 @@ Per-user, server-side watch state is keyed only by the username of the authentic
 | `GET /api/me/played` | `PlayedResponse[]` | Played titles, newest first |
 | `POST /api/me/played` | `{ mediaType, tmdbId, seasonNumber?, episodeNumber? }` | Mark a title as played (idempotent) |
 | `DELETE /api/me/played/{mediaType}/{tmdbId}?seasonNumber=&episodeNumber=` | — | Unmark a title as played |
+
+Marking played hides the resume position but preserves history. Unmarking does not
+restore a hidden position. Saving new progress makes unfinished playback visible again
+without clearing played status. A known `durationMs` must be at least `progressMs`.
 
 ### Playlists (`/api/me/playlists`)
 
@@ -147,7 +158,7 @@ User-owned, ordered playlists (tables `playlist`, `playlist_item`), all scoped t
 | `DELETE /api/me/playlists/{playlistId}` | — | Delete playlist + its items (`204`/`404`) |
 | `POST /api/me/playlists/{playlistId}/items` | `{ mediaType, tmdbId }` | Append a title (idempotent; `204`/`404`) |
 | `DELETE /api/me/playlists/{playlistId}/items/{itemId}` | — | Remove a title (`204`/`404`) |
-| `PUT /api/me/playlists/{playlistId}/items/order` | `{ itemIds: [...] }` | Reorder items by given id order (`204`/`404`) |
+| `PUT /api/me/playlists/{playlistId}/items/order` | `{ itemIds: [...] }` | Reorder every item exactly once (`204`, `400` for invalid lists, `404` if not the caller's playlist) |
 
 > All `/api/me/**` endpoints require the `VIEW` capability (enforced in `SecurityConfig`).
 
@@ -211,7 +222,9 @@ Before deployment, run the **Migrate shared database** workflow in
 It applies catalog migrations followed by API-owned migrations. Hibernate validates the result
 at startup instead of modifying the database. Apply `002_auth_sessions.sql` before upgrading
 to the PostgreSQL session model. Tokens issued by older versions do not carry a session ID;
-users must sign in again.
+users must sign in again. Apply `003_watch_state_ownership.sql` before the watch-state release.
+Its foreign keys validate existing relationships; review and reconcile any orphaned
+records before retrying a failed migration. The migration does not silently delete them.
 
 ### 📂 Streaming from Google Drive
 

@@ -50,6 +50,9 @@ public class WatchProgress {
     @Column(name = "duration_ms", nullable = false)
     private long durationMs;
 
+    @Column(name = "resume_visible", nullable = false)
+    private boolean resumeVisible = true;
+
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -114,6 +117,10 @@ public class WatchProgress {
 
     public void setDurationMs(long durationMs) {
         this.durationMs = durationMs;
+    }
+
+    public void setResumeVisible(boolean resumeVisible) {
+        this.resumeVisible = resumeVisible;
     }
 
     public Instant getUpdatedAt() {

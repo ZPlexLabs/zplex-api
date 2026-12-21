@@ -28,14 +28,9 @@ import zechs.zplex.userdata.model.api.PlaylistReorderRequest;
 import zechs.zplex.userdata.model.api.PlaylistResponse;
 import zechs.zplex.userdata.service.PlaylistService;
 
-import java.util.logging.Level;
-import java.util.logging.Logger;
-
 @RestController
 @RequestMapping("/api/me/playlists")
 public class PlaylistController {
-
-    private static final Logger LOGGER = Logger.getLogger(PlaylistController.class.getName());
 
     private final PlaylistService playlistService;
 
@@ -60,11 +55,7 @@ public class PlaylistController {
             )
     })
     public ResponseEntity<?> list(@AuthenticationPrincipal User user) {
-        try {
-            return ResponseEntity.ok(playlistService.list(user.getUsername()));
-        } catch (Exception e) {
-            return serverError("Exception while listing playlists", e);
-        }
+        return ResponseEntity.ok(playlistService.list(user.getAccountId()));
     }
 
     @PostMapping
@@ -86,12 +77,8 @@ public class PlaylistController {
     })
     public ResponseEntity<?> create(@Valid @RequestBody PlaylistNameRequest request,
                                     @AuthenticationPrincipal User user) {
-        try {
-            PlaylistResponse created = playlistService.create(user.getUsername(), request.name());
-            return ResponseEntity.status(HttpStatus.CREATED).body(created);
-        } catch (Exception e) {
-            return serverError("Exception while creating playlist", e);
-        }
+        PlaylistResponse created = playlistService.create(user.getAccountId(), request.name());
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
     @GetMapping("/{playlistId}")
@@ -113,13 +100,9 @@ public class PlaylistController {
     })
     public ResponseEntity<?> get(@PathVariable Long playlistId,
                                  @AuthenticationPrincipal User user) {
-        try {
-            return playlistService.get(user.getUsername(), playlistId)
-                    .<ResponseEntity<?>>map(ResponseEntity::ok)
-                    .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).build());
-        } catch (Exception e) {
-            return serverError("Exception while fetching playlist", e);
-        }
+        return playlistService.get(user.getAccountId(), playlistId)
+                .<ResponseEntity<?>>map(ResponseEntity::ok)
+                .orElseGet(() -> toStatus(false));
     }
 
     @PutMapping("/{playlistId}")
@@ -138,11 +121,7 @@ public class PlaylistController {
     public ResponseEntity<?> rename(@PathVariable Long playlistId,
                                     @Valid @RequestBody PlaylistNameRequest request,
                                     @AuthenticationPrincipal User user) {
-        try {
-            return toStatus(playlistService.rename(user.getUsername(), playlistId, request.name()));
-        } catch (Exception e) {
-            return serverError("Exception while renaming playlist", e);
-        }
+        return toStatus(playlistService.rename(user.getAccountId(), playlistId, request.name()));
     }
 
     @DeleteMapping("/{playlistId}")
@@ -159,11 +138,7 @@ public class PlaylistController {
     })
     public ResponseEntity<?> delete(@PathVariable Long playlistId,
                                     @AuthenticationPrincipal User user) {
-        try {
-            return toStatus(playlistService.delete(user.getUsername(), playlistId));
-        } catch (Exception e) {
-            return serverError("Exception while deleting playlist", e);
-        }
+        return toStatus(playlistService.delete(user.getAccountId(), playlistId));
     }
 
     @PostMapping("/{playlistId}/items")
@@ -182,12 +157,8 @@ public class PlaylistController {
     public ResponseEntity<?> addItem(@PathVariable Long playlistId,
                                      @Valid @RequestBody PlaylistItemRequest request,
                                      @AuthenticationPrincipal User user) {
-        try {
-            return toStatus(playlistService.addItem(
-                    user.getUsername(), playlistId, request.mediaType(), request.tmdbId()));
-        } catch (Exception e) {
-            return serverError("Exception while adding playlist item", e);
-        }
+        return toStatus(playlistService.addItem(
+                user.getAccountId(), playlistId, request.mediaType(), request.tmdbId()));
     }
 
     @DeleteMapping("/{playlistId}/items/{itemId}")
@@ -205,11 +176,7 @@ public class PlaylistController {
     public ResponseEntity<?> removeItem(@PathVariable Long playlistId,
                                         @PathVariable Long itemId,
                                         @AuthenticationPrincipal User user) {
-        try {
-            return toStatus(playlistService.removeItem(user.getUsername(), playlistId, itemId));
-        } catch (Exception e) {
-            return serverError("Exception while removing playlist item", e);
-        }
+        return toStatus(playlistService.removeItem(user.getAccountId(), playlistId, itemId));
     }
 
     @PutMapping("/{playlistId}/items/order")
@@ -228,21 +195,11 @@ public class PlaylistController {
     public ResponseEntity<?> reorder(@PathVariable Long playlistId,
                                      @Valid @RequestBody PlaylistReorderRequest request,
                                      @AuthenticationPrincipal User user) {
-        try {
-            return toStatus(playlistService.reorder(user.getUsername(), playlistId, request.itemIds()));
-        } catch (Exception e) {
-            return serverError("Exception while reordering playlist items", e);
-        }
+        return toStatus(playlistService.reorder(user.getAccountId(), playlistId, request.itemIds()));
     }
 
     private ResponseEntity<?> toStatus(boolean found) {
-        return ResponseEntity.status(found ? HttpStatus.NO_CONTENT : HttpStatus.NOT_FOUND).build();
-    }
-
-    private ResponseEntity<?> serverError(String message, Exception e) {
-        LOGGER.log(Level.SEVERE, message, e);
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
+        return found ? ResponseEntity.noContent().build()
+                : ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND));
     }
 }
