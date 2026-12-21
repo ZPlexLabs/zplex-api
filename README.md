@@ -85,9 +85,11 @@ CORS is denied by default. Cross-origin browser clients must be allow-listed via
 list complete origins, including the port when non-default. Spring Security owns this
 allow-list for all routes. Native clients are unaffected.
 
-The API reads filter options from the synced PostgreSQL catalog, not RedisJSON.
-Each API instance caches one snapshot per library for up to one minute and refreshes
-it on demand. No restart, polling job, or per-account authorization cache is required.
+`GET /api/config` returns genres, primary studios, years, and non-null rating labels
+present in the caller's accessible titles. A denied library has empty option lists.
+The separate `ratingRanks` field defines the full administrative rating scale, not
+the caller's allowed ratings. Results are derived from PostgreSQL; only the internal
+catalog validation snapshot is cached per library for up to one minute.
 Valkey stores suggestion results (24-hour TTL) and login rate-limit counters, not account
 access decisions.
 

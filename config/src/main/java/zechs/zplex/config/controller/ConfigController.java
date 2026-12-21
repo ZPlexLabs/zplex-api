@@ -9,9 +9,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import zechs.zplex.auth.model.User;
+import zechs.zplex.auth.service.UserAccessService;
 import zechs.zplex.common.capability.Capabilities;
 import zechs.zplex.common.capability.Capability;
 import zechs.zplex.common.model.ErrorResponse;
@@ -19,6 +22,7 @@ import zechs.zplex.config.model.ConfigResponse;
 import zechs.zplex.config.service.FilterConfigService;
 import zechs.zplex.config.service.ParentalRatingNormalizer;
 
+import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -29,10 +33,13 @@ public class ConfigController {
     private static final Logger LOGGER = Logger.getLogger(ConfigController.class.getName());
     private final FilterConfigService configService;
     private final ParentalRatingNormalizer ratingNormalizer;
+    private final UserAccessService accessService;
 
-    public ConfigController(FilterConfigService configService, ParentalRatingNormalizer ratingNormalizer) {
+    public ConfigController(FilterConfigService configService, ParentalRatingNormalizer ratingNormalizer,
+                            UserAccessService accessService) {
         this.configService = configService;
         this.ratingNormalizer = ratingNormalizer;
+        this.accessService = accessService;
     }
 
     @GetMapping("/capabilities")
@@ -83,23 +90,13 @@ public class ConfigController {
                     )
             )
     })
-    public ResponseEntity<?> getConfigs() {
-        try {
-            ConfigResponse config = new ConfigResponse();
-            config.setStreamingHost(System.getenv().getOrDefault("ZPLEX_STREAM_HOST", ""));
-            config.addFilter(configService.getFilterConfig(zechs.zplex.common.model.MediaType.SHOW));
-            config.addFilter(configService.getFilterConfig(zechs.zplex.common.model.MediaType.MOVIE));
-            config.setRatingRanks(ratingNormalizer.getCatalog());
-
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(config);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, e.getMessage(), e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public ConfigResponse getConfigs(@AuthenticationPrincipal User user) {
+        var access = accessService.getAccess(user);
+        ConfigResponse config = new ConfigResponse(System.getenv().getOrDefault("ZPLEX_STREAM_HOST", ""), List.of(
+                configService.getAccessibleFilterConfig(zechs.zplex.common.model.MediaType.SHOW, access),
+                configService.getAccessibleFilterConfig(zechs.zplex.common.model.MediaType.MOVIE, access)));
+        config.setRatingRanks(ratingNormalizer.getCatalog());
+        return config;
     }
 
 }
