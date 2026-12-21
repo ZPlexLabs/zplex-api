@@ -56,11 +56,16 @@ per user (cache key includes an access fingerprint) so access changes take effec
 leaking restricted titles.
 Episode requests also require the season to belong to the requested show.
 
-`POST /api/auth/login` is protected by a Valkey/Redis fixed-window rate-limiter keyed by
-client IP (`X-Forwarded-For` first hop, else remote address). Failed attempts increment the
-counter; a successful login resets it. Once the limit is exceeded the endpoint returns `429`
-with a `Retry-After` header. Tunable via `zplex.login.rate-limit.max-attempts` (default `10`)
+`POST /api/auth/login` reserves an attempt against both the client IP and username before
+checking credentials. If either fixed-window limit is reached, it returns `429` with
+`Retry-After`. Valkey counters are updated atomically; connection failures fall back to
+bounded per-instance counters. Configure `zplex.login.rate-limit.max-attempts` (default `10`)
 and `zplex.login.rate-limit.window-seconds` (default `900`).
+
+Forwarding headers are ignored by default. On Render, set `ZPLEX_TRUSTED_PROXY_REGEX` only
+to the confirmed ingress proxy addresses for this deployment. Tomcat then resolves the
+client address from the trusted end of the chain. Without this setting the IP limit uses
+the socket peer, which may be shared by multiple users behind a proxy.
 Unknown usernames and incorrect passwords both return `401` with the same error.
 Missing or invalid access tokens return `401` with a `WWW-Authenticate: Bearer`
 header; authenticated users without the required capability receive `403`.

@@ -74,10 +74,9 @@ public class AuthController {
             )
     })
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest loginRequest, HttpServletRequest request) {
-        String clientId = resolveClientIp(request);
-        if (!loginRateLimiter.isAllowed(clientId)) {
-            long retryAfter = loginRateLimiter.retryAfterSeconds(clientId);
-            LOGGER.warning("Login rate limit exceeded for client: " + clientId);
+        long retryAfter = loginRateLimiter.reserveAttempt(request.getRemoteAddr(), loginRequest.username());
+        if (retryAfter > 0) {
+            LOGGER.warning("Login rate limit exceeded");
             return ResponseEntity
                     .status(HttpStatus.TOO_MANY_REQUESTS)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
@@ -95,13 +94,11 @@ public class AuthController {
                 if (PasswordUtil.needsRehash(user.getPassword())) {
                     userService.upgradePasswordHash(user, loginRequest.password());
                 }
-                loginRateLimiter.reset(clientId);
                 return ResponseEntity
                         .status(HttpStatus.OK)
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(tokenService.createRefreshToken(user));
             } else {
-                loginRateLimiter.recordFailure(clientId);
                 LOGGER.warning("Invalid password attempt for username: " + loginRequest.username());
                 return ResponseEntity
                         .status(HttpStatus.UNAUTHORIZED)
@@ -109,7 +106,6 @@ public class AuthController {
                         .body(new ErrorResponse("Invalid username or password"));
             }
         } catch (UserDoesNotExist notExist) {
-            loginRateLimiter.recordFailure(clientId);
             LOGGER.warning("UserDoesNotExist exception: " + notExist.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .contentType(MediaType.APPLICATION_JSON)
@@ -457,14 +453,6 @@ public class AuthController {
             return header.substring(7);
         }
         return null;
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
 }
