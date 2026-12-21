@@ -54,13 +54,12 @@ public class AuthController {
                             schema = @Schema(implementation = TokenRefreshResponse.class)
                     )
             ),
-            @ApiResponse(responseCode = "401", description = "Invalid password",
+            @ApiResponse(responseCode = "401", description = "Invalid username or password",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             schema = @Schema(implementation = ErrorResponse.class)
                     )
             ),
-            @ApiResponse(responseCode = "404", description = "User not found"),
             @ApiResponse(responseCode = "429", description = "Too many login attempts",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -107,12 +106,14 @@ public class AuthController {
                 return ResponseEntity
                         .status(HttpStatus.UNAUTHORIZED)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .body(new ErrorResponse("Invalid password"));
+                        .body(new ErrorResponse("Invalid username or password"));
             }
         } catch (UserDoesNotExist notExist) {
             loginRateLimiter.recordFailure(clientId);
             LOGGER.warning("UserDoesNotExist exception: " + notExist.getMessage());
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(new ErrorResponse("Invalid username or password"));
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Exception during login", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
