@@ -181,11 +181,16 @@ The list below reflects what the runtime currently requires.
 spring.datasource.url=jdbc:${ZPLEX_DATABASE_URL}?sslmode=require
 spring.datasource.username=${ZPLEX_DATABASE_USERNAME}
 spring.datasource.password=${ZPLEX_DATABASE_PASSWORD}
-spring.jpa.hibernate.ddl-auto=update
+spring.jpa.hibernate.ddl-auto=validate
 spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
 ````
+
+Before deployment, run the **Migrate shared database** workflow in
+[zplex-sync](https://github.com/ZPlexLabs/zplex-sync) using the matching API ref.
+It applies catalog migrations followed by API-owned migrations. Hibernate validates the result
+at startup instead of modifying the database.
 
 ### 📂 Streaming from Google Drive
 
