@@ -61,7 +61,9 @@ public class UserService {
             admin.setFirstName("Administrator");
             admin.setLastName("");
             admin.setPassword(PasswordUtil.encode(envAdminPassword));
-            admin.setCapabilities(new int[]{1, 2, 3, 4, 5});
+            admin.setCapabilities(Capabilities.getAllCapabilities().stream()
+                    .mapToInt(Capability::getId)
+                    .toArray());
             admin.setAdult(true);
             admin.setAllowedLibraries(Library.getAllIds());
             admin.setMaxRatingRank(Integer.MAX_VALUE); // no rating ceiling

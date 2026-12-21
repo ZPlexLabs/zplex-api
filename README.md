@@ -29,6 +29,7 @@ Endpoints under `/api/auth/admin/**` require the `UPDATE_USERS_CAPABILITIES` cap
 `POST /api/auth/signup` is **admin-only** (same `UPDATE_USERS_CAPABILITIES` capability); the
 first admin is provisioned at startup from the `ADMIN_PASSWORD` env. New accounts start with
 **no access** (empty libraries, `maxRatingRank=0`, `allowUnrated=false`) until an admin grants it.
+The first admin receives all supported capabilities immediately.
 
 | Method & path | Body | Purpose |
 |---------------|------|---------|
