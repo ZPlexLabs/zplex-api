@@ -1,7 +1,6 @@
 package zechs.zplex.auth.service;
 
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zechs.zplex.auth.exception.*;
@@ -20,9 +19,9 @@ import zechs.zplex.common.model.Library;
 import zechs.zplex.common.model.MediaType;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
@@ -33,118 +32,72 @@ public class UserService {
     private static final Logger logger = Logger.getLogger(UserService.class.getName());
     private final UserRepository userRepository;
     private final UserBlacklistRepository userBlacklistRepository;
-    private final UserAccessService userAccessService;
+    private final TokenService tokenService;
 
-    @Autowired
     public UserService(UserRepository userRepository, UserBlacklistRepository userBlacklistRepository,
-                       UserAccessService userAccessService) {
+                       TokenService tokenService) {
         this.userRepository = userRepository;
         this.userBlacklistRepository = userBlacklistRepository;
-        this.userAccessService = userAccessService;
+        this.tokenService = tokenService;
     }
 
     @Transactional
     public void createAdminUser(String envAdminPassword) {
-        try {
-            if (envAdminPassword == null || envAdminPassword.length() < 8) {
-                throw new RuntimeException("Admin password should be at least 8 characters long.");
-            }
-
-            if (userRepository.existsByUsername("admin")) {
-                logger.log(Level.INFO, "Admin user already exists. Updating...");
-                updateAdminUser(envAdminPassword);
-                return;
-            }
-
-            User admin = new User();
-            admin.setUsername("admin");
-            admin.setFirstName("Administrator");
-            admin.setLastName("");
-            admin.setPassword(PasswordUtil.encode(envAdminPassword));
-            admin.setCapabilities(Capabilities.getAllCapabilities().stream()
-                    .mapToInt(Capability::getId)
-                    .toArray());
-            admin.setAdult(true);
-            admin.setAllowedLibraries(Library.getAllIds());
-            admin.setMaxRatingRank(Integer.MAX_VALUE); // no rating ceiling
-            admin.setAllowUnrated(true);
-
-            userRepository.save(admin);
-            logger.log(Level.INFO, "Created admin user successfully.");
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Failed to create admin user: " + e.getMessage(), e);
-            throw new RuntimeException("Failed to create admin user: " + e.getMessage(), e);
+        if (userRepository.existsByUsername("admin")) {
+            return;
         }
+        if (!PasswordUtil.isValidNewPassword(envAdminPassword)) {
+            throw new IllegalStateException("Initial ADMIN_PASSWORD must be at least 8 characters and at most 72 UTF-8 bytes.");
+        }
+
+        User admin = new User();
+        admin.setUsername("admin");
+        admin.setFirstName("Administrator");
+        admin.setLastName("");
+        admin.setPassword(PasswordUtil.encode(envAdminPassword));
+        admin.setCapabilities(Capabilities.getAllCapabilities().stream().mapToInt(Capability::getId).toArray());
+        admin.setAdult(true);
+        admin.setAllowedLibraries(Library.getAllIds());
+        admin.setMaxRatingRank(Integer.MAX_VALUE);
+        admin.setAllowUnrated(true);
+        userRepository.save(admin);
+        logger.info("Created initial admin account.");
+    }
+
+    private User lockUser(String username) {
+        return userRepository.lockByUsername(username).orElseThrow(() -> new UserDoesNotExist(username));
     }
 
     @Transactional
-    public void updateAdminUser(String envAdminPassword) {
-        try {
-            User admin = userRepository.findByUsername("admin")
-                    .orElseThrow(() -> new RuntimeException("Admin user does not exist"));
-
-            int[] supportedCapabilityIds = Capabilities.getAllCapabilities().stream()
-                    .mapToInt(Capability::getId)
-                    .toArray();
-
-            boolean updateCapabilities = !Arrays.equals(admin.getCapabilities(), supportedCapabilityIds);
-            boolean updatePassword = !PasswordUtil.matches(envAdminPassword, admin.getPassword())
-                    || PasswordUtil.needsRehash(admin.getPassword());
-            boolean updateAccess = !Arrays.equals(admin.getAllowedLibraries(), Library.getAllIds())
-                    || admin.getMaxRatingRank() != Integer.MAX_VALUE
-                    || !admin.isAllowUnrated();
-
-            if (updateCapabilities || updatePassword || updateAccess) {
-                if (updateCapabilities) admin.setCapabilities(supportedCapabilityIds);
-                if (updatePassword) admin.setPassword(PasswordUtil.encode(envAdminPassword));
-                if (updateAccess) {
-                    admin.setAllowedLibraries(Library.getAllIds());
-                    admin.setMaxRatingRank(Integer.MAX_VALUE); // no rating ceiling
-                    admin.setAllowUnrated(true);
-                }
-
-                userRepository.save(admin);
-
-                logger.log(Level.INFO, "Admin user updated.");
-            } else {
-                logger.log(Level.INFO, "Admin user is up-to-date.");
-            }
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Failed to update admin user: " + e.getMessage(), e);
-            throw new RuntimeException("Failed to update admin user: " + e.getMessage(), e);
+    public PasswordChange changePassword(UUID accountId, UUID sessionId, String currentPassword, String newPassword) {
+        if (userRepository.lockByAccountId(accountId).isEmpty()) {
+            return PasswordChange.INVALID_SESSION;
         }
-    }
-
-    public User getUserByUsername(String username) throws UserDoesNotExist {
-        try {
-            return userRepository.findByUsername(username)
-                    .orElseThrow(() -> {
-                        logger.log(Level.WARNING, "User " + username + " does not exist.");
-                        return new UserDoesNotExist(username);
-                    });
-        } catch (UserDoesNotExist ex) {
-            throw ex;
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Failed to get user " + username + ": " + e.getMessage(), e);
-            return null;
+        var current = userRepository.findActiveSessionUser(accountId, sessionId);
+        if (current.isEmpty()) {
+            return PasswordChange.INVALID_SESSION;
         }
+        User user = current.get();
+        if (!PasswordUtil.matches(currentPassword, user.getPassword())) {
+            logger.fine("Password change rejected");
+            return PasswordChange.INCORRECT_PASSWORD;
+        }
+        setPassword(user, newPassword);
+        return PasswordChange.CHANGED;
     }
 
-    // Re-hashes a verified legacy password to BCrypt so old SHA-256 hashes are phased out on login.
     @Transactional
-    public void upgradePasswordHash(User user, String rawPassword) {
-        user.setPassword(PasswordUtil.encode(rawPassword));
-        userRepository.save(user);
-        logger.log(Level.INFO, "Upgraded password hash to BCrypt for user " + user.getUsername());
+    public void resetPassword(String username, String newPassword) {
+        setPassword(lockUser(username), newPassword);
     }
 
-    // Bumps the user's token version, invalidating every previously issued refresh token.
-    @Transactional
-    public int incrementTokenVersion(User user) {
-        int next = user.getTokenVersion() + 1;
-        user.setTokenVersion(next);
-        userRepository.save(user);
-        return next;
+    private void setPassword(User user, String newPassword) {
+        user.setPassword(PasswordUtil.encode(newPassword));
+        tokenService.revokeAll(user.getAccountId());
+    }
+
+    public enum PasswordChange {
+        CHANGED, INVALID_SESSION, INCORRECT_PASSWORD
     }
 
     @Transactional
@@ -180,16 +133,11 @@ public class UserService {
     public void updateUserCapabilities(String username, int[] capabilities)
             throws UserDoesNotExist, UnknownCapability {
         validateCapabilities(capabilities);
-        try {
-            User user = getUserByUsername(username);
+        User user = lockUser(username);
+        if (!java.util.Arrays.equals(user.getCapabilities(), capabilities)) {
             user.setCapabilities(capabilities);
-            userRepository.save(user);
+            tokenService.revokeAll(user.getAccountId());
             logger.log(Level.INFO, "Updated capabilities for user: " + username);
-        } catch (UserDoesNotExist ex) {
-            throw ex;
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Failed to update capabilities for user " + username + ": " + e.getMessage(), e);
-            throw new UserUpdateFailed("Failed to update capabilities for user " + username + ": " + e.getMessage());
         }
     }
 
@@ -204,28 +152,19 @@ public class UserService {
 
     @Transactional
     public void deleteUser(String username) throws UserDoesNotExist {
-        try {
-            User user = getUserByUsername(username);
-            userRepository.delete(user);
-            userAccessService.evict(username);
-            logger.log(Level.INFO, "Deleted user: " + username);
-        } catch (UserDoesNotExist ex) {
-            throw ex;
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "Failed to delete user " + username + ": " + e.getMessage(), e);
-            throw new UserUpdateFailed("Failed to delete user " + username + ": " + e.getMessage());
-        }
+        userRepository.delete(lockUser(username));
+        logger.log(Level.INFO, "Deleted user: " + username);
     }
 
     public List<UserSummaryResponse> listUsers() {
         List<UserSummaryResponse> summaries = new ArrayList<>();
         for (User user : userRepository.findAll()) {
-            summaries.add(toSummary(user));
+            summaries.add(getProfile(user));
         }
         return summaries;
     }
 
-    private UserSummaryResponse toSummary(User user) {
+    public UserSummaryResponse getProfile(User user) {
         List<BlacklistEntry> blacklist = userBlacklistRepository.findByIdUsername(user.getUsername()).stream()
                 .map(entry -> new BlacklistEntry(entry.getId().getMediaType(), entry.getId().getTmdbId()))
                 .collect(Collectors.toList());
@@ -239,12 +178,11 @@ public class UserService {
     public void updateUserAccess(String username, int[] allowedLibraries, int maxRatingRank, boolean allowUnrated)
             throws UserDoesNotExist, InvalidAccessRequest {
         validateLibraries(allowedLibraries);
-        User user = getUserByUsername(username);
+        User user = lockUser(username);
         user.setAllowedLibraries(allowedLibraries);
         user.setMaxRatingRank(maxRatingRank);
         user.setAllowUnrated(allowUnrated);
-        userRepository.save(user);
-        userAccessService.evict(username);
+        tokenService.revokeAll(user.getAccountId());
         logger.log(Level.INFO, "Updated access for user: " + username);
     }
 
@@ -258,17 +196,17 @@ public class UserService {
 
     @Transactional
     public void addToBlacklist(String username, MediaType mediaType, int tmdbId) throws UserDoesNotExist {
-        getUserByUsername(username);
+        User user = lockUser(username);
         userBlacklistRepository.save(new UserBlacklist(username, mediaType, tmdbId));
-        userAccessService.evict(username);
+        tokenService.revokeAll(user.getAccountId());
         logger.log(Level.INFO, "Blacklisted " + mediaType + " " + tmdbId + " for user: " + username);
     }
 
     @Transactional
     public void removeFromBlacklist(String username, MediaType mediaType, int tmdbId) throws UserDoesNotExist {
-        getUserByUsername(username);
+        User user = lockUser(username);
         userBlacklistRepository.deleteById(new UserBlacklistId(username, mediaType, tmdbId));
-        userAccessService.evict(username);
+        tokenService.revokeAll(user.getAccountId());
         logger.log(Level.INFO, "Removed blacklist " + mediaType + " " + tmdbId + " for user: " + username);
     }
 }

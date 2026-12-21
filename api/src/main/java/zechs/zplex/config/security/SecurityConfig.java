@@ -43,8 +43,8 @@ public class SecurityConfig {
                         .requestMatchers(Endpoints.SWAGGER).permitAll()
                         .requestMatchers(Endpoints.PUBLIC).permitAll()
 
-                        // Logout (any authenticated user)
-                        .requestMatchers("/api/auth/logout", "/api/auth/logout/all")
+                        .requestMatchers("/api/auth/logout", "/api/auth/logout/all",
+                                "/api/auth/me", "/api/auth/me/password")
                         .authenticated()
 
                         // Short-lived stream grants
@@ -55,7 +55,8 @@ public class SecurityConfig {
                         .requestMatchers("/api/auth/signup")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers("/api/auth/admin/users/{username}/capabilities")
+                        .requestMatchers("/api/auth/admin/users/{username}/capabilities",
+                                "/api/auth/admin/users/{username}/password")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
                         .requestMatchers("/api/auth/admin/users")

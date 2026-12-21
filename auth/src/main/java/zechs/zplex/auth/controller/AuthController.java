@@ -12,10 +12,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.annotation.CurrentSecurityContext;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import zechs.zplex.auth.exception.*;
-import zechs.zplex.auth.model.RefreshToken;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.auth.model.api.*;
 import zechs.zplex.auth.service.LoginRateLimiter;
@@ -25,6 +25,7 @@ import zechs.zplex.auth.utils.PasswordUtil;
 import zechs.zplex.common.model.ErrorResponse;
 
 import java.util.Optional;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -81,41 +82,16 @@ public class AuthController {
                     .status(HttpStatus.TOO_MANY_REQUESTS)
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfter))
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse("Too many login attempts. Try again later."));
+                    .body(ErrorResponse.of(HttpStatus.TOO_MANY_REQUESTS, "Too many login attempts. Try again later."));
         }
-        try {
-            User user = userService.getUserByUsername(loginRequest.username());
-            if (user == null) {
-                LOGGER.warning("User not found: " + loginRequest.username());
-                throw new UserDoesNotExist(loginRequest.username());
-            }
-
-            if (PasswordUtil.matches(loginRequest.password(), user.getPassword())) {
-                if (PasswordUtil.needsRehash(user.getPassword())) {
-                    userService.upgradePasswordHash(user, loginRequest.password());
-                }
-                return ResponseEntity
-                        .status(HttpStatus.OK)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(tokenService.createRefreshToken(user));
-            } else {
-                LOGGER.warning("Invalid password attempt for username: " + loginRequest.username());
-                return ResponseEntity
-                        .status(HttpStatus.UNAUTHORIZED)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(new ErrorResponse("Invalid username or password"));
-            }
-        } catch (UserDoesNotExist notExist) {
-            LOGGER.warning("UserDoesNotExist exception: " + notExist.getMessage());
+        tokenService.cleanupExpiredSessions();
+        Optional<TokenRefreshResponse> session = tokenService.login(loginRequest.username(), loginRequest.password());
+        if (session.isEmpty()) {
+            LOGGER.fine("Login rejected");
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse("Invalid username or password"));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception during login", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
+                    .body(ErrorResponse.of(HttpStatus.UNAUTHORIZED, "Invalid username or password"));
         }
+        return ResponseEntity.ok(session.get());
     }
 
     @PostMapping("/signup")
@@ -132,6 +108,9 @@ public class AuthController {
             )
     })
     public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest signupRequest) {
+        if (!PasswordUtil.isValidNewPassword(signupRequest.password())) {
+            return invalidNewPassword();
+        }
         try {
             userService.createNewUser(signupRequest);
             LOGGER.info("User created successfully: " + signupRequest.username());
@@ -339,7 +318,7 @@ public class AuthController {
     @PostMapping("/refresh")
     @Operation(
             summary = "Refresh access token",
-            description = "Use a valid refresh token to obtain a new access token."
+            description = "Exchange a refresh token for a new access and refresh token pair."
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Refreshed access token",
@@ -373,48 +352,14 @@ public class AuthController {
             )
             @RequestBody TokenRefreshRequest request
     ) {
-        String requestRefreshToken = request.refreshToken();
-        if (requestRefreshToken == null || requestRefreshToken.isBlank()) {
-            return invalidRefreshToken();
+        tokenService.cleanupExpiredSessions();
+        Optional<TokenRefreshResponse> session = tokenService.rotate(request.refreshToken());
+        if (session.isPresent()) {
+            return ResponseEntity.ok(session.get());
         }
-        try {
-            Optional<RefreshToken> findToken = tokenService.findToken(requestRefreshToken);
-            if (findToken.isPresent()) {
-                LOGGER.info("Refresh token found, verifying expiration");
-                // if its expired, it will throw exception
-                tokenService.verifyExpiration(findToken.get());
-
-                // generate new access token
-                User user = findToken.get().getUser();
-                if (!tokenService.isRefreshTokenVersionCurrent(requestRefreshToken, user)) {
-                    LOGGER.warning("Refresh token version stale for user: " + user.getUsername());
-                    return invalidRefreshToken();
-                }
-                LOGGER.info("Access token refreshed for user: " + user.getUsername());
-                return ResponseEntity
-                        .status(HttpStatus.OK)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(tokenService.createAccessToken(user));
-            } else {
-                LOGGER.warning("Refresh token not found");
-                throw new RefreshTokenNotFoundException();
-            }
-        } catch (RefreshTokenNotFoundException | ExpiredRefreshToken | JwtTokenNotValid e) {
-            LOGGER.warning("Refresh token rejected");
-            return invalidRefreshToken();
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception during token refresh", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse("Unable to refresh the session."));
-        }
-    }
-
-    private ResponseEntity<?> invalidRefreshToken() {
+        LOGGER.fine("Refresh token rejected");
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(java.util.Map.of("code", "invalid_refresh_token",
-                        "message", "Invalid or expired refresh token."));
+                .body(new ErrorResponse("invalid_refresh_token", "Invalid or expired refresh token."));
     }
 
     @PostMapping("/logout")
@@ -423,38 +368,69 @@ public class AuthController {
             @ApiResponse(responseCode = "204", description = "Logged out"),
             @ApiResponse(responseCode = "401", description = "Not authenticated")
     })
-    public ResponseEntity<Void> logout(@AuthenticationPrincipal User user, HttpServletRequest request,
-                                       @RequestBody(required = false) TokenRefreshRequest body) {
-        if (user == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        String refreshToken = body == null ? null : body.refreshToken();
-        tokenService.logout(user, extractBearerToken(request), refreshToken);
-        LOGGER.info("User logged out: " + user.getUsername());
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal User user,
+                                       @CurrentSecurityContext(expression = "authentication.details") UUID sessionId) {
+        tokenService.logout(user.getAccountId(), sessionId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/logout/all")
-    @Operation(summary = "Logout every device by bumping the user's token version.")
+    @Operation(summary = "Revoke every session for the authenticated account.")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Logged out everywhere"),
             @ApiResponse(responseCode = "401", description = "Not authenticated")
     })
-    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal User user, HttpServletRequest request) {
-        if (user == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        tokenService.logoutAll(user, extractBearerToken(request));
-        LOGGER.info("User logged out from all devices: " + user.getUsername());
+    public ResponseEntity<Void> logoutAll(@AuthenticationPrincipal User user) {
+        tokenService.logoutAll(user.getAccountId());
         return ResponseEntity.noContent().build();
     }
 
-    private String extractBearerToken(HttpServletRequest request) {
-        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-        if (header != null && header.startsWith("Bearer ")) {
-            return header.substring(7);
+    @GetMapping("/me")
+    @Operation(summary = "Get the current account profile and permissions.")
+    public UserSummaryResponse profile(@AuthenticationPrincipal User user) {
+        return userService.getProfile(user);
+    }
+
+    @PutMapping("/me/password")
+    @Operation(summary = "Change the current account password and revoke all sessions.")
+    public ResponseEntity<?> changePassword(@AuthenticationPrincipal User user,
+                                            @CurrentSecurityContext(expression = "authentication.details") UUID sessionId,
+                                            @Valid @RequestBody ChangePasswordRequest request) {
+        if (!PasswordUtil.isValidNewPassword(request.newPassword())) {
+            return invalidNewPassword();
         }
-        return null;
+        return switch (userService.changePassword(user.getAccountId(), sessionId,
+                request.currentPassword(), request.newPassword())) {
+            case CHANGED -> ResponseEntity.noContent().build();
+            case INVALID_SESSION -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer").body(ErrorResponse.of(HttpStatus.UNAUTHORIZED));
+            case INCORRECT_PASSWORD -> ResponseEntity.badRequest()
+                    .body(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Current password is incorrect."));
+        };
+    }
+
+    @PutMapping("/admin/users/{username}/password")
+    @Operation(summary = "Reset a user's password and revoke all of their sessions.")
+    public ResponseEntity<?> resetPassword(@PathVariable String username,
+                                           @Valid @RequestBody ResetPasswordRequest request) {
+        if ("admin".equalsIgnoreCase(username)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(ErrorResponse.of(HttpStatus.FORBIDDEN, "The bootstrap admin must change its own password."));
+        }
+        if (!PasswordUtil.isValidNewPassword(request.newPassword())) {
+            return invalidNewPassword();
+        }
+        try {
+            userService.resetPassword(username, request.newPassword());
+            return ResponseEntity.noContent().build();
+        } catch (UserDoesNotExist e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ErrorResponse.of(HttpStatus.NOT_FOUND));
+        }
+    }
+
+    private ResponseEntity<ErrorResponse> invalidNewPassword() {
+        return ResponseEntity.badRequest()
+                .body(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Password must be at least 8 characters and at most 72 UTF-8 bytes."));
     }
 
 }

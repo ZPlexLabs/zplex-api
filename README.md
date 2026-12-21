@@ -12,7 +12,7 @@ It provides authentication, user management, and integrations with external serv
 - Authentication failures are logged without token values or token parser exception details
 - BCrypt password hashing (legacy SHA-256 hashes re-hashed on next login)
 - Valkey/Redis brute-force rate-limiter on `/api/auth/login`
-- Refresh-token revocation (per-user token version + Valkey access-jti deny-list; logout revokes)
+- PostgreSQL-backed sessions and rotating, digest-only refresh tokens
 - Admin user bootstrap
 - Per-user access control (libraries, rating ceiling, per-title blacklist)
 - Server-side watch state (`watch_progress`, `watchlist`, `played`, `playlist`), keyed by username
@@ -27,7 +27,7 @@ It provides authentication, user management, and integrations with external serv
 Endpoints under `/api/auth/admin/**` require the `UPDATE_USERS_CAPABILITIES` capability
 (`DELETE /users/{username}` requires `DELETE_USERS`). Account creation via
 `POST /api/auth/signup` is **admin-only** (same `UPDATE_USERS_CAPABILITIES` capability); the
-first admin is provisioned at startup from the `ADMIN_PASSWORD` env. New accounts start with
+first admin is provisioned once from `ADMIN_PASSWORD`; restarts never reset its password. New accounts start with
 **no access** (empty libraries, `maxRatingRank=0`, `allowUnrated=false`) until an admin grants it.
 The first admin receives all supported capabilities immediately.
 
@@ -36,6 +36,7 @@ The first admin receives all supported capabilities immediately.
 | `POST /api/auth/signup` | `{ firstName, lastName, username, password }` | Create a new (no-access) account — admin only |
 | `GET /api/auth/admin/users` | — | List users with capabilities, library/rating access, and blacklist |
 | `PUT /api/auth/admin/users/{username}/capabilities` | `{ capabilities: int[] }` | Set global capabilities |
+| `PUT /api/auth/admin/users/{username}/password` | `{ newPassword }` | Reset a non-bootstrap account's password and revoke its sessions (`204`) |
 | `PUT /api/auth/admin/users/{username}/access` | `{ allowedLibraries: int[], maxRatingRank: int, allowUnrated: bool }` | Set library scope + rating ceiling |
 | `POST /api/auth/admin/users/{username}/blacklist` | `{ mediaType: SHOW\|MOVIE, tmdbId: int }` | Hide a specific title from the user |
 | `DELETE /api/auth/admin/users/{username}/blacklist/{mediaType}/{tmdbId}` | — | Remove a blacklist entry |
@@ -79,16 +80,26 @@ CORS is denied by default. Cross-origin browser clients must be allow-listed via
 `zplex.cors.allowed-origins` (comma-separated, e.g. `ZPLEX_CORS_ALLOWED_ORIGINS=https://app.example.com`);
 native clients are unaffected.
 
-### Session revocation
+### Sessions and password changes
 
-Refresh tokens are stored server-side (`refresh_tokens`) and carry a per-user token version.
-`POST /api/auth/logout` (authenticated) revokes the caller's current access token via a
-Valkey deny-list (`revoked-jti:{jti}`, TTL = remaining token life) and deletes its refresh
-token (the one in the request body if provided, otherwise all of the user's).
-`POST /api/auth/logout/all` bumps the user's token version, deleting every refresh token and
-invalidating all outstanding sessions. `POST /api/auth/refresh` rejects a refresh token whose
-version no longer matches the user's current version (`401`).
-Invalid, expired, revoked and wrong-type refresh tokens return the same `401` error.
+Sign-in creates a PostgreSQL session with a hard 30-day deadline. Access JWTs last
+up to 15 minutes; the API checks the stable account ID, current permissions and active
+session in PostgreSQL for each authenticated request. Valkey is not an authorization source.
+`POST /api/auth/refresh` with `{ refreshToken }` replaces both tokens without extending
+the session deadline. Store the new pair together and serialize refreshes. If a
+rotation response is lost, sign in again rather than retrying the old token: reuse
+revokes that session. Invalid, expired, reused and revoked refresh tokens return `401`.
+
+`POST /api/auth/logout` revokes the current session; `POST /api/auth/logout/all` revokes
+all sessions for the account. Neither takes a body. Capability and access changes revoke
+the affected account's sessions. Expired sessions and their refresh records are removed in
+bounded batches during auth activity.
+
+`GET /api/auth/me` returns the authenticated account's profile and permissions.
+`PUT /api/auth/me/password` with `{ currentPassword, newPassword }` changes the password,
+returns `204`, and revokes all sessions, including the caller's. New passwords must be
+at least eight characters and at most 72 UTF-8 bytes. `ADMIN_PASSWORD` is only for first
+boot; the bootstrap admin changes its password via the self-service endpoint.
 
 ## Stream grants (`/api/stream`)
 
@@ -99,7 +110,7 @@ file id and caller username and is intended for the stream worker; it is not an 
 
 ## 📺 Watch state (`/api/me`)
 
-Per-user, server-side watch state is keyed only by the username from the authenticated JWT
+Per-user, server-side watch state is keyed only by the username of the authenticated account
 (module `userdata`). These endpoints accept no client-supplied username or user id:
 
 | Endpoint | Body / Response | Description |
@@ -156,8 +167,8 @@ The list below reflects what the runtime currently requires.
 
 | Variable | Description | Example |
 |----------|-------------|---------|
-| `ADMIN_PASSWORD` | Password for bootstrap admin provisioning at startup. | `admin123` |
-| `SECRET_KEY` | HS256 signing key (min 32 chars) used for access and refresh JWTs. | `supersecretkey123...` |
+| `ADMIN_PASSWORD` | Required only when provisioning the first admin. | `replace-with-a-private-password` |
+| `SECRET_KEY` | HS256 signing key (at least 32 UTF-8 bytes) for access JWTs. | `replace-with-a-private-key-at-least-32-bytes` |
 | `STREAM_GRANT_SECRET` | Separate stream-grant signing key (at least 32 UTF-8 bytes), matching the Worker and different from `SECRET_KEY`. | `different-stream-secret...` |
 | `ZPLEX_DATABASE_URL` | Database URL without `jdbc:` prefix. | `postgresql://localhost:5432/zplex` |
 | `ZPLEX_DATABASE_USERNAME` | Database username. | `zplex_user` |
@@ -190,7 +201,9 @@ spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
 Before deployment, run the **Migrate shared database** workflow in
 [zplex-sync](https://github.com/ZPlexLabs/zplex-sync) using the matching API ref.
 It applies catalog migrations followed by API-owned migrations. Hibernate validates the result
-at startup instead of modifying the database.
+at startup instead of modifying the database. Apply `002_auth_sessions.sql` before upgrading
+to the PostgreSQL session model. Tokens issued by older versions do not carry a session ID;
+users must sign in again.
 
 ### 📂 Streaming from Google Drive
 
@@ -214,8 +227,8 @@ cd zplex-api
 Create a `.env` file (or export vars manually):
 
 ```bash
-ADMIN_PASSWORD=sirzechs
-SECRET_KEY=supersecretkey256bit
+ADMIN_PASSWORD=replace-with-a-private-password
+SECRET_KEY=replace-with-a-private-key-at-least-32-bytes
 STREAM_GRANT_SECRET=replace-with-separate-secret-at-least-32-bytes
 ZPLEX_DATABASE_URL=postgresql://localhost:5432/zplex
 ZPLEX_DATABASE_USERNAME=zplex_user

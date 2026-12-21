@@ -7,6 +7,7 @@ import zechs.zplex.common.capability.Capabilities;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "users")
@@ -15,6 +16,9 @@ public class User {
     @Id
     @Column(nullable = false, unique = true)
     private String username;
+
+    @Column(name = "account_id", nullable = false, unique = true, updatable = false)
+    private UUID accountId = UUID.randomUUID();
 
     @Column(nullable = false)
     private String firstName;
@@ -40,9 +44,6 @@ public class User {
 
     @Column(name = "allow_unrated")
     private Boolean allowUnrated;
-
-    @Column(name = "token_version")
-    private Integer tokenVersion;
 
     public User() {
     }
@@ -74,6 +75,10 @@ public class User {
 
     public String getUsername() {
         return username;
+    }
+
+    public UUID getAccountId() {
+        return accountId;
     }
 
     public void setUsername(String username) {
@@ -138,14 +143,6 @@ public class User {
 
     public void setAllowUnrated(boolean allowUnrated) {
         this.allowUnrated = allowUnrated;
-    }
-
-    public int getTokenVersion() {
-        return tokenVersion == null ? 0 : tokenVersion;
-    }
-
-    public void setTokenVersion(int tokenVersion) {
-        this.tokenVersion = tokenVersion;
     }
 
     @Override

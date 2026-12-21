@@ -2,6 +2,7 @@ package zechs.zplex.auth.utils;
 
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 
@@ -17,13 +18,18 @@ public final class PasswordUtil {
         return ENCODER.encode(rawPassword);
     }
 
+    public static boolean isValidNewPassword(String password) {
+        return password != null && !password.isBlank() && password.length() >= 8
+                && password.getBytes(StandardCharsets.UTF_8).length <= 72;
+    }
+
     // Verifies BCrypt hashes, falling back to the legacy unsalted SHA-256 scheme for un-migrated accounts.
     public static boolean matches(String rawPassword, String storedHash) {
         if (storedHash == null) {
             return false;
         }
         if (isBcrypt(storedHash)) {
-            return ENCODER.matches(rawPassword, storedHash);
+            return rawPassword.getBytes(StandardCharsets.UTF_8).length <= 72 && ENCODER.matches(rawPassword, storedHash);
         }
         return MessageDigest.isEqual(legacyHash(rawPassword).getBytes(), storedHash.getBytes());
     }

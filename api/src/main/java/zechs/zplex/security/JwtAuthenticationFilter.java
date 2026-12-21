@@ -4,43 +4,36 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 import zechs.zplex.auth.exception.JwtTokenNotValid;
-import zechs.zplex.auth.model.AuthenticatedUser;
-import zechs.zplex.auth.model.TokenType;
 import zechs.zplex.auth.model.User;
-import zechs.zplex.auth.service.TokenRevocationService;
+import zechs.zplex.auth.service.TokenService;
 import zechs.zplex.auth.utils.JwtUtil;
 
 import java.io.IOException;
 import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Logger logger = Logger.getLogger(JwtAuthenticationFilter.class.getName());
 
     private final JwtUtil jwtUtil;
-    private final TokenRevocationService tokenRevocationService;
+    private final TokenService tokenService;
 
-    @Autowired
-    public JwtAuthenticationFilter(JwtUtil jwtUtil, TokenRevocationService tokenRevocationService) {
+    public JwtAuthenticationFilter(JwtUtil jwtUtil, TokenService tokenService) {
         this.jwtUtil = jwtUtil;
-        this.tokenRevocationService = tokenRevocationService;
+        this.tokenService = tokenService;
     }
 
     @Override
@@ -49,69 +42,41 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             @NonNull HttpServletResponse response,
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
-        final String authHeader = request.getHeader("Authorization");
+        String authHeader = request.getHeader(HttpHeaders.AUTHORIZATION);
 
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+        if (authHeader == null || !authHeader.regionMatches(true, 0, "Bearer ", 0, 7)) {
             filterChain.doFilter(request, response);
             return;
         }
 
         try {
-            final String jwt = authHeader.substring(7);
-            final AuthenticatedUser authenticatedUser = jwtUtil.extractUser(jwt);
-            if (authenticatedUser.tokenType() == TokenType.REFRESH) {
-                logger.log(Level.WARNING, "Refresh token used in Authorization header. This is not allowed.");
+            JwtUtil.AccessSession credentials = jwtUtil.parseAccessToken(authHeader.substring(7));
+            User user = tokenService.authenticate(credentials).orElse(null);
+            if (user == null) {
+                logger.fine("Access session rejected");
                 sendUnauthorized(response);
                 return;
             }
-            User user = authenticatedUser.user();
-
-            String jti = jwtUtil.extractJti(jwt);
-            if (tokenRevocationService.isAccessJtiRevoked(jti)) {
-                logger.log(Level.INFO, "Access token has been revoked");
-                sendUnauthorized(response);
-                return;
-            }
-
-            if (user != null) {
-                Integer cachedVersion = tokenRevocationService.getCachedTokenVersion(user.getUsername());
-                if (cachedVersion != null && cachedVersion != user.getTokenVersion()) {
-                    logger.log(Level.INFO, "Access token version is stale");
-                    sendUnauthorized(response);
-                    return;
-                }
-            }
-
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-            if (user != null && authentication == null) {
-
-                if (jwtUtil.doesTokenPassPreliminaryChecks(jwt)) {
-                    List<GrantedAuthority> authorities = user.getCapabilitiesAsEnum()
-                            .stream()
-                            .map(capability -> new SimpleGrantedAuthority(String.valueOf(capability.getId())))
-                            .collect(Collectors.toList());
-
-                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                            user, null, authorities
-                    );
-
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
-                } else {
-                    logger.log(Level.INFO, "JWT token did not pass preliminary check");
-                    sendUnauthorized(response);
-                    return;
-                }
-            }
-
-            filterChain.doFilter(request, response);
-        } catch (JwtTokenNotValid | UsernameNotFoundException exception) {
+            List<GrantedAuthority> authorities = user.getCapabilitiesAsEnum().stream()
+                    .<GrantedAuthority>map(capability -> new SimpleGrantedAuthority(capability.getIdAsString()))
+                    .toList();
+            var authentication = UsernamePasswordAuthenticationToken.authenticated(user, null, authorities);
+            authentication.setDetails(credentials.sessionId());
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(authentication);
+            SecurityContextHolder.setContext(context);
+        } catch (JwtTokenNotValid exception) {
             sendUnauthorized(response);
-        } catch (Exception e) {
-            logger.log(Level.SEVERE, "An unexpected error occurred: " + e.getMessage(), e);
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return;
+        } catch (DataAccessException e) {
+            logger.log(Level.WARNING, "Session database lookup failed ({0})", e.getClass().getSimpleName());
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.getWriter().write(
+                    "{\"code\":\"service_unavailable\",\"message\":\"Database temporarily unavailable.\"}");
+            return;
         }
+        filterChain.doFilter(request, response);
     }
 
     public static void sendUnauthorized(HttpServletResponse response) throws IOException {
