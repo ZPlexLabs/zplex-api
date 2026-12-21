@@ -61,16 +61,16 @@ public abstract class MediaRepository {
                 new MediaListItemMapper());
     }
 
-    public Integer countMedia(Filter filter, boolean includeNull, UserAccess access) {
+    public Integer countMedia(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
         FilterValidator.validateFilters(filter, filterConfig);
         FilterSanitizer.removeDuplicates(filter);
 
         LOGGER.log(Level.INFO, "Counting media: filter={0}, includeNull={1}", new Object[]{filter, includeNull});
 
-        String sql = "SELECT count_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS total";
+        String sql = "SELECT count_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS total";
 
         List<Integer> results = jdbcTemplate.query(connection ->
-                        prepareMediaStatement(connection, sql, filter, null, null, includeNull, null, null, access),
+                        prepareMediaStatement(connection, sql, filter, sort, null, includeNull, null, null, access),
                 (rs, rowNum) -> rs.getInt("total"));
 
         return results.isEmpty() ? 0 : results.getFirst();
@@ -88,8 +88,10 @@ public abstract class MediaRepository {
         setArrayOrNull(ps, paramIndex++, connection, filter.getYears().toArray(new Integer[0]), "INTEGER");
         setArrayOrNull(ps, paramIndex++, connection, filter.getGenres().toArray(new Integer[0]), "INTEGER");
 
-        if (sort != null && order != null) {
+        if (sort != null) {
             ps.setString(paramIndex++, sort.name().toLowerCase(Locale.ENGLISH));
+        }
+        if (order != null) {
             ps.setString(paramIndex++, order.name());
         }
 

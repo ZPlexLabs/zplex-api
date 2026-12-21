@@ -55,8 +55,8 @@ public class MoviesRepository extends MediaRepository {
         return getMedia(filter, sort, order, pageNumber, pageSize, includeNull, access);
     }
 
-    public Integer countMovies(Filter filter, boolean includeNull, UserAccess access) {
-        return countMedia(filter, includeNull, access);
+    public Integer countMovies(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
+        return countMedia(filter, sort, includeNull, access);
     }
 
     public MovieDetails getMovieById(Integer tmdbId) {

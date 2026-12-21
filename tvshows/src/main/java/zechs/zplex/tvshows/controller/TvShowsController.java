@@ -140,7 +140,7 @@ public class TvShowsController {
             }
 
             Filter filters = FilterExtractor.parseFilters(filterByValue);
-            Integer count = tvShowsRepository.countShows(filters, includeNull, access);
+            Integer count = tvShowsRepository.countShows(filters, sortByValue, includeNull, access);
             int pageCount = (int) Math.ceil((double) count / pageSizeByValue);
             if (pageNumberByValue > pageCount && pageCount != 0) {
                 return ResponseEntity.badRequest()

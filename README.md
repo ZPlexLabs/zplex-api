@@ -124,6 +124,10 @@ User-owned, ordered playlists (tables `playlist`, `playlist_item`), all scoped t
 
 ---
 
+Catalog pagination counts use the selected sort field for null exclusion and return
+stable results with nulls last. Apply the matching `zplex-sync` catalog migration
+`002_catalog_count_and_sort.sql` before deploying this API version.
+
 ## 📦 Requirements
 
 - Java 21+

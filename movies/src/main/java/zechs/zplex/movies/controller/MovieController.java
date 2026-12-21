@@ -137,7 +137,7 @@ public class MovieController {
             }
 
             Filter filters = FilterExtractor.parseFilters(filterByValue);
-            Integer count = moviesRepository.countMovies(filters, includeNull, access);
+            Integer count = moviesRepository.countMovies(filters, sortByValue, includeNull, access);
             int pageCount = (int) Math.ceil((double) count / pageSizeByValue);
             if (pageNumberByValue > pageCount && pageCount != 0) {
                 return ResponseEntity.badRequest()
