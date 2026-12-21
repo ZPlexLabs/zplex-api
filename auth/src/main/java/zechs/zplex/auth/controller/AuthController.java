@@ -163,12 +163,14 @@ public class AuthController {
     public ResponseEntity<?> updateUser(@PathVariable("username") String username,
                                         @Valid @RequestBody UpdateCapabilityRequest updateCapabilityRequest) {
         try {
-            userService.updateUserCapabilities(username, updateCapabilityRequest.capabilities());
+            userService.updateUserCapabilities(username,
+                    updateCapabilityRequest.capabilities().stream().mapToInt(Integer::intValue).toArray());
             LOGGER.info("Capabilities updated for username: " + username);
             return ResponseEntity.status(HttpStatus.ACCEPTED).build();
         } catch (UnknownCapability unknownCapability) {
             LOGGER.warning("UnknownCapability exception for username: " + username);
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).build();
+            return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST,
+                    "Capability IDs must be known and unique."));
         } catch (UserDoesNotExist notExist) {
             LOGGER.warning("UserDoesNotExist exception for username: " + username);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();

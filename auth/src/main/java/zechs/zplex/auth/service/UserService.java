@@ -179,8 +179,8 @@ public class UserService {
     @Transactional
     public void updateUserCapabilities(String username, int[] capabilities)
             throws UserDoesNotExist, UnknownCapability {
+        validateCapabilities(capabilities);
         try {
-            validateCapabilities(capabilities);
             User user = getUserByUsername(username);
             user.setCapabilities(capabilities);
             userRepository.save(user);
@@ -194,12 +194,9 @@ public class UserService {
     }
 
     private void validateCapabilities(int[] capabilities) throws UnknownCapability {
-        Set<Integer> validCapabilities = Capabilities.getAllCapabilities().stream()
-                .map(Capability::getId)
-                .collect(Collectors.toSet());
-
+        Set<Integer> seen = new java.util.HashSet<>();
         for (int capability : capabilities) {
-            if (!validCapabilities.contains(capability)) {
+            if (Capabilities.getById(capability) == null || !seen.add(capability)) {
                 throw new UnknownCapability(String.valueOf(capability));
             }
         }

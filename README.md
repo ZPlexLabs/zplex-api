@@ -44,6 +44,8 @@ The first admin receives all supported capabilities immediately.
 Library ids: `1 = MOVIES`, `2 = SHOWS`. Rating ranks are served by `GET /api/config`
 (`ratingRanks`). Effective visibility = within `allowedLibraries` AND rating rank ≤
 `maxRatingRank` (NULL rating governed by `allowUnrated`), minus blacklisted titles.
+Capability updates require an array of unique, supported IDs. An empty array removes
+all capabilities; a missing or invalid value returns `400`.
 
 This is enforced on the browse lists `GET /api/movie` and `GET /api/tvshows`, the
 recently-added lists `GET /api/movie/latest` and `GET /api/tvshows/latest`, the daily
