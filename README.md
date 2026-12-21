@@ -335,6 +335,19 @@ ZPLEX_CORS_ALLOWED_ORIGINS=https://app.example.com
 java -jar api/target/zplex-api-1.0.0.jar --server.port=62942
 ```
 
+### Production container (Render)
+
+The image uses a non-root runtime user, UTC, and digest-pinned Java 21 base images.
+It listens on Render's `PORT` (defaults to `8080`) and checks `/health` locally.
+Configure `/health` as Render's health check path as well; no external keep-alive is
+needed. JVM defaults use up to 50% of the container memory for heap and two available
+processors; override `JAVA_TOOL_OPTIONS` only if the service size requires it.
+
+GitHub Actions publishes `sha-<full commit SHA>` image tags. For Render image
+deployments, select the published digest (`zplex-api@sha256:...`) rather than a mutable
+`latest` tag. Run the shared database migration for the selected release first and
+provide runtime secrets through Render, not image build arguments.
+
 ---
 
 ## 🛠 Development

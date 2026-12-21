@@ -1,0 +1,7 @@
+.git
+.github
+**/target
+**/src/test
+issues.md
+**/.env*
+**/local.properties

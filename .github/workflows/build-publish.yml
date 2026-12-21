@@ -61,7 +61,4 @@ jobs:
           context: .
           file: ./Dockerfile
           push: true
-          tags: |
-            ${{ secrets.DOCKER_USERNAME }}/zplex-api:latest
-          build-args: |
-            TZ=Asia/Kolkata
+          tags: ${{ secrets.DOCKER_USERNAME }}/zplex-api:sha-${{ github.sha }}

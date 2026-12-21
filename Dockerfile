@@ -1,17 +1,16 @@
-# ----------------------
-# Stage 1: Build
-# ----------------------
-FROM maven:3.9.5-eclipse-temurin-21-alpine AS build
+FROM maven:3.9.16-eclipse-temurin-21-alpine@sha256:308cba8b638ed7e4658cea3f8399066219466211c805f6d5728c3c9c7614661b AS build
 WORKDIR /app
 COPY . .
-RUN mvn clean package -DskipTests
+RUN mvn -B -ntp -DskipTests package
 
-# ----------------------
-# Stage 2: Runtime
-# ----------------------
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 WORKDIR /app
-ENV TZ=Asia/Kolkata
-RUN echo "${TZ}" > /etc/timezone
 COPY --from=build /app/api/target/zplex-api-*.jar zplex-api.jar
-CMD ["java", "-Duser.timezone=Asia/Kolkata", "-jar", "zplex-api.jar", "--server.port=${PORT}"]
+ENV TZ=UTC \
+    PORT=8080 \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=50 -XX:ActiveProcessorCount=2"
+USER 10001:10001
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=3s --start-period=45s --retries=3 \
+    CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/health" || exit 1
+ENTRYPOINT ["java", "-jar", "/app/zplex-api.jar"]
