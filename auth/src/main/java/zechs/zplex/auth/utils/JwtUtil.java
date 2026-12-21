@@ -74,7 +74,7 @@ public class JwtUtil {
             TokenType tokenType = TokenType.valueOf(tokenTypeStr.toUpperCase(Locale.ENGLISH));
             logger.log(Level.INFO, "Successfully extracted jwt for user " + user.getUsername() + " with " + capabilities.length + " capabilities.");
             return new AuthenticatedUser(user, tokenType);
-        } catch (JwtException | NullPointerException | IllegalArgumentException e) {
+        } catch (JwtException | NullPointerException | IllegalArgumentException | ClassCastException e) {
             logger.log(Level.WARNING, "JWT user claims are invalid ({0})", e.getClass().getSimpleName());
             throw new JwtTokenNotValid();
         }

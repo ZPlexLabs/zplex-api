@@ -62,6 +62,8 @@ counter; a successful login resets it. Once the limit is exceeded the endpoint r
 with a `Retry-After` header. Tunable via `zplex.login.rate-limit.max-attempts` (default `10`)
 and `zplex.login.rate-limit.window-seconds` (default `900`).
 Unknown usernames and incorrect passwords both return `401` with the same error.
+Missing or invalid access tokens return `401` with a `WWW-Authenticate: Bearer`
+header; authenticated users without the required capability receive `403`.
 
 CORS is denied by default. Cross-origin browser clients must be allow-listed via
 `zplex.cors.allowed-origins` (comma-separated, e.g. `ZPLEX_CORS_ALLOWED_ORIGINS=https://app.example.com`);

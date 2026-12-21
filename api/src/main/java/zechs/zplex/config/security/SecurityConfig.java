@@ -37,6 +37,8 @@ public class SecurityConfig {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(customizer -> customizer.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(configurer -> configurer.authenticationEntryPoint(
+                        (request, response, exception) -> JwtAuthenticationFilter.sendUnauthorized(response)))
                 .authorizeHttpRequests(auth -> auth
                         // Public access
                         .requestMatchers(Endpoints.SWAGGER).permitAll()

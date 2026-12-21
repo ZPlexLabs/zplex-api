@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -59,7 +61,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             final AuthenticatedUser authenticatedUser = jwtUtil.extractUser(jwt);
             if (authenticatedUser.tokenType() == TokenType.REFRESH) {
                 logger.log(Level.WARNING, "Refresh token used in Authorization header. This is not allowed.");
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                sendUnauthorized(response);
                 return;
             }
             User user = authenticatedUser.user();
@@ -67,7 +69,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             String jti = jwtUtil.extractJti(jwt);
             if (tokenRevocationService.isAccessJtiRevoked(jti)) {
                 logger.log(Level.INFO, "Access token has been revoked");
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                sendUnauthorized(response);
                 return;
             }
 
@@ -75,7 +77,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 Integer cachedVersion = tokenRevocationService.getCachedTokenVersion(user.getUsername());
                 if (cachedVersion != null && cachedVersion != user.getTokenVersion()) {
                     logger.log(Level.INFO, "Access token version is stale");
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    sendUnauthorized(response);
                     return;
                 }
             }
@@ -98,18 +100,24 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     SecurityContextHolder.getContext().setAuthentication(authToken);
                 } else {
                     logger.log(Level.INFO, "JWT token did not pass preliminary check");
-                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    sendUnauthorized(response);
                     return;
                 }
             }
 
             filterChain.doFilter(request, response);
         } catch (JwtTokenNotValid | UsernameNotFoundException exception) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            sendUnauthorized(response);
         } catch (Exception e) {
             logger.log(Level.SEVERE, "An unexpected error occurred: " + e.getMessage(), e);
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 
+    public static void sendUnauthorized(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"code\":\"unauthorized\",\"message\":\"Authentication required.\"}");
+    }
 }
