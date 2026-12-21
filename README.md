@@ -199,6 +199,22 @@ regular episodes with files have been played and at least one exists. Unclassifi
 show statuses match neither `continuing` nor `ended`. Access, search and filter
 restrictions apply to both page counts and results. Invalid filters return `400`.
 
+### Collections and people
+
+The following authenticated catalog routes use `pageNumber` (default 1) and
+`pageSize` (default 25, max 100). Counts and titles exclude denied libraries,
+ratings, and blacklisted titles.
+
+| Endpoint | Returns |
+|----------|---------|
+| `GET /api/catalog/collections` | Movie collection IDs and visible title counts |
+| `GET /api/catalog/collections/{collectionId}/titles` | Visible movies in release-year order |
+| `GET /api/catalog/people?q=` | Cast and crew names, images and visible title counts; `q` matches names literally, ignoring case |
+| `GET /api/catalog/people/titles?personKey=` | Visible movie and show credits for the returned person key |
+
+Sync stores collection membership but not a collection name. Credits have names,
+not stable person IDs, so matching trimmed names (ignoring case) are grouped together.
+
 ## 📦 Requirements
 
 - Java 21+
