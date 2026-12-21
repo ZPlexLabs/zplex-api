@@ -7,7 +7,7 @@ public record Episode(
         Short seasonNumber,
         String overview,
         Short runtime,
-        String release_date,
+        String releaseDate,
         String stillPath,
         String fileId,
         Long fileSizeBytes

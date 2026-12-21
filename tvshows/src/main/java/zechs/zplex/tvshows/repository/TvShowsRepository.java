@@ -84,7 +84,17 @@ public class TvShowsRepository extends MediaRepository {
     }
 
     public TvShowDetails getShowById(Integer tmdbId) {
-        String sql = "SELECT * from " + SHOWS_DETAILS_VIEW_NAME + " WHERE id = ? LIMIT 1";
+        String sql = """
+                SELECT v.*, source.imdb_rating AS numeric_imdb_rating,
+                       to_char(to_timestamp(source.release_date / 1000.0) AT TIME ZONE 'UTC',
+                               'YYYY-MM-DD') AS iso_release_date,
+                       v.latest_season || jsonb_build_object('release_date',
+                           to_char(to_timestamp(se.release_date / 1000.0) AT TIME ZONE 'UTC',
+                                   'YYYY-MM-DD')) AS canonical_latest_season
+                FROM %s v JOIN shows source ON source.id = v.id
+                LEFT JOIN seasons se ON se.show_id = v.id AND se.id = (v.latest_season->>'id')::int
+                WHERE v.id = ?
+                """.formatted(SHOWS_DETAILS_VIEW_NAME);
         LOGGER.info("Fetching " + tmdbId + " TV Show details from database...");
         return jdbcTemplate.queryForObject(sql, new TvShowDetailsMapper(), tmdbId);
     }
@@ -101,7 +111,7 @@ public class TvShowsRepository extends MediaRepository {
                 WITH episode_count AS (SELECT season_id, COUNT(*) AS episode_count FROM episodes GROUP BY season_id)
                 SELECT s.id,
                        s.name,
-                       to_char(to_timestamp(s.release_date / 1000), 'DD/MM/YYYY') AS release_date,
+                       to_char(to_timestamp(s.release_date / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS release_date,
                        s.release_year,
                        s.poster_path,
                        s.season_number,
@@ -118,7 +128,7 @@ public class TvShowsRepository extends MediaRepository {
     public List<Episode> getEpisodesBySeasonId(Integer tmdbId, Integer seasonId) {
         String sql = """
                 SELECT e.id, e.title, e.episode_number, e.season_number, e.overview, e.runtime,
-                       to_char(to_timestamp(e.airdate / 1000), 'DD/MM/YYYY') AS release_date,
+                       to_char(to_timestamp(e.airdate / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS release_date,
                        e.still_path, e.file_id, f.size AS file_size_bytes
                 FROM episodes e LEFT JOIN files f ON f.id = e.file_id
                 WHERE e.season_id = ?

@@ -11,7 +11,7 @@ public record TvShowDetails(
         Integer tmdbId,
         String title,
         String imdbId,
-        String imdbRating,
+        Double imdbRating,
         Long imdbVotes,
         String releaseDate,
         String release,

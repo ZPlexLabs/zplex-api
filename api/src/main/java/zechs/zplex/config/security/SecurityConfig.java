@@ -4,6 +4,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -14,7 +16,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 import zechs.zplex.common.capability.Capabilities;
+import zechs.zplex.common.model.ErrorResponse;
 import zechs.zplex.security.JwtAuthenticationFilter;
 
 import java.util.Arrays;
@@ -32,12 +36,18 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(customizer -> customizer.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .exceptionHandling(configurer -> configurer.authenticationEntryPoint(
-                        (request, response, exception) -> JwtAuthenticationFilter.sendUnauthorized(response)))
+                .exceptionHandling(configurer -> configurer
+                        .authenticationEntryPoint(
+                                (request, response, exception) -> JwtAuthenticationFilter.sendUnauthorized(response))
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(HttpStatus.FORBIDDEN.value());
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            mapper.writeValue(response.getOutputStream(), ErrorResponse.of(HttpStatus.FORBIDDEN));
+                        }))
                 .authorizeHttpRequests(auth -> auth
                         // Public access
                         .requestMatchers(Endpoints.SWAGGER).permitAll()

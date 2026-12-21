@@ -65,7 +65,10 @@ public class MoviesRepository extends MediaRepository {
 
     public MovieDetails getMovieById(Integer tmdbId) {
         String sql = """
-                SELECT m.*, f.size AS file_size_bytes FROM %s m
+                SELECT m.*, f.size AS file_size_bytes, source.imdb_rating AS numeric_imdb_rating,
+                       to_char(to_timestamp(source.release_date / 1000.0) AT TIME ZONE 'UTC',
+                               'YYYY-MM-DD') AS iso_release_date
+                FROM %s m JOIN movies source ON source.id = m.id
                 LEFT JOIN files f ON f.id = m.file_id WHERE m.id = ?
                 """.formatted(MOVIES_DETAILS_VIEW_NAME);
         LOGGER.info("Fetching " + tmdbId + " movie details from database...");

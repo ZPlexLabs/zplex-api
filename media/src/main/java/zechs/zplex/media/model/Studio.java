@@ -1,11 +1,11 @@
 package zechs.zplex.media.model;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.JsonAlias;
 
 public record Studio(
         String id,
         String name,
-        @JsonProperty("logo_path") String logoPath,
-        @JsonProperty("origin_country") String originCountry
+        @JsonAlias("logo_path") String logoPath,
+        @JsonAlias("origin_country") String originCountry
 ) {
 }

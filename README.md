@@ -80,6 +80,9 @@ header; authenticated users without the required capability receive `403`.
 Request errors use `{code, message}`. Malformed input, unsupported methods and unsupported
 content types return `400`, `405` and `415` respectively, after any required authorization.
 Server responses do not include exception messages or SQL diagnostics.
+Response fields use camelCase, calendar dates use `YYYY-MM-DD`, and event timestamps
+are ISO 8601 UTC strings. IMDb ratings are numbers (or `null` when unavailable).
+Catalog pages are 1-based and return `{data, pageNumber, pageCount}`.
 
 CORS is denied by default. Cross-origin browser clients must be allow-listed via
 `zplex.cors.allowed-origins` (comma-separated, e.g. `ZPLEX_CORS_ALLOWED_ORIGINS=https://app.example.com`);

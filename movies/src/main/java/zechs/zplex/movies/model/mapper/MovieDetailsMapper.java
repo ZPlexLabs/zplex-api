@@ -27,9 +27,9 @@ public class MovieDetailsMapper implements RowMapper<MovieDetails> {
             String fileId = rs.getString("file_id");
             Long fileSizeBytes = rs.getObject("file_size_bytes", Long.class);
             String imdbId = rs.getString("imdb_id");
-            String imdbRating = rs.getString("imdb_rating");
+            Double imdbRating = rs.getObject("numeric_imdb_rating", Double.class);
             Long imdbVotes = rs.getObject("imdb_votes") != null ? rs.getLong("imdb_votes") : null;
-            String releaseDate = rs.getString("release_date");
+            String releaseDate = rs.getString("iso_release_date");
             Short releaseYear = rs.getObject("release_year") != null ? rs.getShort("release_year") : null;
             String parentalRating = rs.getString("parental_rating");
             Short runtime = rs.getObject("runtime") != null ? rs.getShort("runtime") : null;

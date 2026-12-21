@@ -24,9 +24,9 @@ public class TvShowDetailsMapper implements RowMapper<TvShowDetails> {
             Integer tmdbId = rs.getInt("id");
             String title = rs.getString("title");
             String imdbId = rs.getString("imdb_id");
-            String imdbRating = rs.getString("imdb_rating");
+            Double imdbRating = rs.getObject("numeric_imdb_rating", Double.class);
             Long imdbVotes = rs.getObject("imdb_votes") != null ? rs.getLong("imdb_votes") : null;
-            String releaseDate = rs.getString("release_date");
+            String releaseDate = rs.getString("iso_release_date");
             String release = rs.getString("release");
             String parentalRating = rs.getString("parental_rating");
             String posterPath = rs.getString("poster_path");
@@ -45,7 +45,7 @@ public class TvShowDetailsMapper implements RowMapper<TvShowDetails> {
             List<Crew> crews = parseJsonList(rs.getString("crew"), new TypeReference<List<Crew>>() {
             });
 
-            String latestSeasonJson = rs.getString("latest_season");
+            String latestSeasonJson = rs.getString("canonical_latest_season");
             Season latestSeason = null;
             if (latestSeasonJson != null && !latestSeasonJson.isEmpty()) {
                 latestSeason = objectMapper.readValue(latestSeasonJson, Season.class);
