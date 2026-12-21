@@ -6,7 +6,10 @@ import java.util.Optional;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import zechs.zplex.auth.exception.ExpiredRefreshToken;
+import zechs.zplex.auth.exception.JwtTokenNotValid;
+import zechs.zplex.auth.model.AuthenticatedUser;
 import zechs.zplex.auth.model.RefreshToken;
+import zechs.zplex.auth.model.TokenType;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.auth.model.api.TokenAccessResponse;
 import zechs.zplex.auth.model.api.TokenRefreshResponse;
@@ -54,7 +57,14 @@ public class TokenService {
     }
 
     public Optional<RefreshToken> findToken(String token) {
+        AuthenticatedUser authenticatedUser = jwtUtil.extractUser(token);
+        if (authenticatedUser.tokenType() != TokenType.REFRESH || !jwtUtil.doesTokenPassPreliminaryChecks(token)) {
+            throw new JwtTokenNotValid();
+        }
         String jti = jwtUtil.extractJti(token);
+        if (jti == null || jti.isBlank()) {
+            throw new JwtTokenNotValid();
+        }
         return refreshTokenRepository.findByJti(jti);
     }
 

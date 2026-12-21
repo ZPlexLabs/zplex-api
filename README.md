@@ -78,6 +78,7 @@ token (the one in the request body if provided, otherwise all of the user's).
 `POST /api/auth/logout/all` bumps the user's token version, deleting every refresh token and
 invalidating all outstanding sessions. `POST /api/auth/refresh` rejects a refresh token whose
 version no longer matches the user's current version (`401`).
+Invalid, expired, revoked and wrong-type refresh tokens return the same `401` error.
 
 ## Stream grants (`/api/stream`)
 

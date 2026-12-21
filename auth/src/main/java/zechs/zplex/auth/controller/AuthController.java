@@ -357,12 +357,6 @@ public class AuthController {
                             schema = @Schema(implementation = ErrorResponse.class)
                     )
             ),
-            @ApiResponse(responseCode = "404", description = "Refresh token not found for user",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            ),
             @ApiResponse(responseCode = "500", description = "Internal server error",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
@@ -379,9 +373,12 @@ public class AuthController {
                             schema = @Schema(implementation = TokenRefreshRequest.class)
                     )
             )
-            @Valid @RequestBody TokenRefreshRequest request
+            @RequestBody TokenRefreshRequest request
     ) {
         String requestRefreshToken = request.refreshToken();
+        if (requestRefreshToken == null || requestRefreshToken.isBlank()) {
+            return invalidRefreshToken();
+        }
         try {
             Optional<RefreshToken> findToken = tokenService.findToken(requestRefreshToken);
             if (findToken.isPresent()) {
@@ -393,9 +390,7 @@ public class AuthController {
                 User user = findToken.get().getUser();
                 if (!tokenService.isRefreshTokenVersionCurrent(requestRefreshToken, user)) {
                     LOGGER.warning("Refresh token version stale for user: " + user.getUsername());
-                    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .body(new ErrorResponse("Refresh token revoked. Please login again."));
+                    return invalidRefreshToken();
                 }
                 LOGGER.info("Access token refreshed for user: " + user.getUsername());
                 return ResponseEntity
@@ -406,20 +401,22 @@ public class AuthController {
                 LOGGER.warning("Refresh token not found");
                 throw new RefreshTokenNotFoundException();
             }
-        } catch (RefreshTokenNotFoundException e) {
-            LOGGER.warning("RefreshTokenNotFound exception: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
-        } catch (ExpiredRefreshToken e) {
-            LOGGER.warning("ExpiredRefreshToken exception: " + e.getMessage());
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse("Refresh token expired. Please login again."));
+        } catch (RefreshTokenNotFoundException | ExpiredRefreshToken | JwtTokenNotValid e) {
+            LOGGER.warning("Refresh token rejected");
+            return invalidRefreshToken();
         } catch (Exception e) {
             LOGGER.log(Level.SEVERE, "Exception during token refresh", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(new ErrorResponse("Unable to refresh the session."));
         }
+    }
+
+    private ResponseEntity<?> invalidRefreshToken() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(java.util.Map.of("code", "invalid_refresh_token",
+                        "message", "Invalid or expired refresh token."));
     }
 
     @PostMapping("/logout")
