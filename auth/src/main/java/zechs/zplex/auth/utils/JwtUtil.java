@@ -75,7 +75,7 @@ public class JwtUtil {
             logger.log(Level.INFO, "Successfully extracted jwt for user " + user.getUsername() + " with " + capabilities.length + " capabilities.");
             return new AuthenticatedUser(user, tokenType);
         } catch (JwtException | NullPointerException | IllegalArgumentException e) {
-            logger.log(Level.SEVERE, "Something went wrong in method extractUser(" + token + ")", e);
+            logger.log(Level.WARNING, "JWT user claims are invalid ({0})", e.getClass().getSimpleName());
             throw new JwtTokenNotValid();
         }
     }
@@ -114,7 +114,7 @@ public class JwtUtil {
                     .parseSignedClaims(token)
                     .getPayload();
         } catch (JwtException e) {
-            logger.log(Level.SEVERE, "Something went wrong in method extractAllClaims(" + token + ")", e);
+            logger.log(Level.WARNING, "JWT validation failed ({0})", e.getClass().getSimpleName());
             throw new JwtTokenNotValid();
         }
     }

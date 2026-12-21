@@ -9,6 +9,7 @@ It provides authentication, user management, and integrations with external serv
 ## 🚀 Features
 
 - Secure authentication with JWT
+- Authentication failures are logged without token values or token parser exception details
 - BCrypt password hashing (legacy SHA-256 hashes re-hashed on next login)
 - Valkey/Redis brute-force rate-limiter on `/api/auth/login`
 - Refresh-token revocation (per-user token version + Valkey access-jti deny-list; logout revokes)
