@@ -6,9 +6,7 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +19,8 @@ import zechs.zplex.suggestions.model.SearchSuggestion;
 import zechs.zplex.suggestions.model.Suggestion;
 import zechs.zplex.suggestions.service.SuggestionService;
 
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 
 @RestController
@@ -54,18 +54,9 @@ public class SuggestionsController {
                     )
             )
     })
-    public ResponseEntity<?> getSearchSuggestions(@AuthenticationPrincipal User user) {
-        try {
-            UserAccess access = userAccessService.getAccess(user.getUsername());
-            List<SearchSuggestion> searchSuggestions = suggestionService.getSearchSuggestions(SUGGESTION_LIMIT, access);
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(searchSuggestions);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public List<SearchSuggestion> getSearchSuggestions(@AuthenticationPrincipal User user) {
+        UserAccess access = userAccessService.getAccess(user);
+        return suggestionService.getSearchSuggestions(LocalDate.now(ZoneOffset.UTC), SUGGESTION_LIMIT, access);
     }
 
     @GetMapping("")
@@ -86,18 +77,9 @@ public class SuggestionsController {
                     )
             )
     })
-    public ResponseEntity<?> getSuggestions(@AuthenticationPrincipal User user) {
-        try {
-            UserAccess access = userAccessService.getAccess(user.getUsername());
-            List<Suggestion> searchSuggestions = suggestionService.getSuggestions(SUGGESTION_LIMIT, access);
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(searchSuggestions);
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public List<Suggestion> getSuggestions(@AuthenticationPrincipal User user) {
+        UserAccess access = userAccessService.getAccess(user);
+        return suggestionService.getSuggestions(LocalDate.now(ZoneOffset.UTC), SUGGESTION_LIMIT, access);
     }
 
 }

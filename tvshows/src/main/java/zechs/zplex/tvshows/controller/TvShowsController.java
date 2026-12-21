@@ -50,7 +50,6 @@ public class TvShowsController {
 
     private static final Logger LOGGER = Logger.getLogger(TvShowsController.class.getName());
 
-    private static final int LATEST_SHOWS_COUNT = 10;
     private final TvShowsRepository tvShowsRepository;
     private final UserAccessService userAccessService;
     private final ParentalRatingNormalizer ratingNormalizer;
@@ -67,7 +66,7 @@ public class TvShowsController {
     @Operation(summary = "Get recently added shows")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200",
-                    description = "Successfully fetched latest 10 shows.",
+                    description = "Successfully fetched the requested list of recent shows.",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             array = @ArraySchema(schema = @Schema(implementation = LatestTvShow.class))
@@ -81,24 +80,11 @@ public class TvShowsController {
                     )
             )
     })
-    public ResponseEntity<?> getLatestShows(@AuthenticationPrincipal User user) {
-        try {
-            UserAccess access = userAccessService.getAccess(user.getUsername());
-            if (!access.isLibraryAllowed(Library.SHOWS.getId())) {
-                return ResponseEntity.status(HttpStatus.OK)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(List.of());
-            }
-            List<LatestTvShow> latestTvShows = tvShowsRepository.getLatestShows(LATEST_SHOWS_COUNT, access);
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(latestTvShows);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching latest shows", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public List<LatestTvShow> getLatestShows(@RequestParam(defaultValue = "10") @Min(1) @Max(100) int limit,
+                                            @AuthenticationPrincipal User user) {
+        UserAccess access = userAccessService.getAccess(user);
+        return access.isLibraryAllowed(Library.SHOWS.getId())
+                ? tvShowsRepository.getLatestShows(limit, access) : List.of();
     }
 
     @GetMapping("")

@@ -55,9 +55,10 @@ suggestions `GET /api/suggestion` and `GET /api/suggestion/search`, and the deta
 endpoints `GET /api/movie/{id}`, `GET /api/tvshows/{id}` and its children
 (`/seasons`, `/seasons/{seasonId}`): a disallowed library returns an empty response, and
 over-rated or blacklisted titles are dropped. Detail endpoints return `404` (indistinguishable
-from a missing title) when the title is denied or blacklisted. Suggestion responses are cached
-per user (cache key includes an access fingerprint) so access changes take effect without
-leaking restricted titles.
+from a missing title) when the title is denied or blacklisted. Latest lists accept
+`limit` from 1 to 100 (default 10) and do not require pagination. Daily suggestion
+caches are keyed by UTC date and access fingerprint, and expire at the next UTC
+midnight. Access changes select a different cache key immediately.
 Episode requests also require the season to belong to the requested show.
 Movie details and season episode responses include `fileSizeBytes`, a 64-bit byte count
 from the latest Sync file listing, or `null` when no file size is available. The API does
@@ -90,7 +91,7 @@ present in the caller's accessible titles. A denied library has empty option lis
 The separate `ratingRanks` field defines the full administrative rating scale, not
 the caller's allowed ratings. Results are derived from PostgreSQL; only the internal
 catalog validation snapshot is cached per library for up to one minute.
-Valkey stores suggestion results (24-hour TTL) and login rate-limit counters, not account
+Valkey stores daily suggestion results and login rate-limit counters, not account
 access decisions.
 
 ### Sessions and password changes

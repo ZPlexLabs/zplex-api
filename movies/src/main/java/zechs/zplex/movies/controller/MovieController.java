@@ -48,7 +48,6 @@ public class MovieController {
 
     private static final Logger LOGGER = Logger.getLogger(MovieController.class.getName());
 
-    private static final int LATEST_MOVIES_COUNT = 10;
     private final MoviesRepository moviesRepository;
     private final UserAccessService userAccessService;
     private final ParentalRatingNormalizer ratingNormalizer;
@@ -65,7 +64,7 @@ public class MovieController {
     @Operation(summary = "Get recently added movies")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200",
-                    description = "Successfully fetched latest 10 movies.",
+                    description = "Successfully fetched the requested list of recent movies.",
                     content = @Content(
                             mediaType = MediaType.APPLICATION_JSON_VALUE,
                             array = @ArraySchema(schema = @Schema(implementation = LatestMovie.class))
@@ -79,24 +78,11 @@ public class MovieController {
                     )
             )
     })
-    public ResponseEntity<?> getLatestMovies(@AuthenticationPrincipal User user) {
-        try {
-            UserAccess access = userAccessService.getAccess(user.getUsername());
-            if (!access.isLibraryAllowed(Library.MOVIES.getId())) {
-                return ResponseEntity.status(HttpStatus.OK)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(List.of());
-            }
-            List<LatestMovie> latestMovies = moviesRepository.getLatestMovies(LATEST_MOVIES_COUNT, access);
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(latestMovies);
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching latest movies", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public List<LatestMovie> getLatestMovies(@RequestParam(defaultValue = "10") @Min(1) @Max(100) int limit,
+                                            @AuthenticationPrincipal User user) {
+        UserAccess access = userAccessService.getAccess(user);
+        return access.isLibraryAllowed(Library.MOVIES.getId())
+                ? moviesRepository.getLatestMovies(limit, access) : List.of();
     }
 
     @GetMapping("")

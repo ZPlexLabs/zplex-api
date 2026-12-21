@@ -13,6 +13,9 @@ import zechs.zplex.suggestions.model.SearchSuggestion;
 import zechs.zplex.suggestions.model.Suggestion;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -33,8 +36,12 @@ public class CacheConfig {
     private static RedisCacheConfiguration suggestionCache(ObjectMapper mapper, Class<?> itemType) {
         var type = mapper.getTypeFactory().constructCollectionType(List.class, itemType);
         return RedisCacheConfiguration.defaultCacheConfig()
-                .prefixCacheNameWith("zplex:v2:")
-                .entryTtl(Duration.ofHours(24))
+                .prefixCacheNameWith("zplex:v3:")
+                .entryTtl((key, value) -> {
+                    LocalDate day = LocalDate.parse(key.toString().split(":", 2)[0]);
+                    Instant expiresAt = day.plusDays(1).atStartOfDay().toInstant(ZoneOffset.UTC);
+                    return Duration.ofMillis(Math.max(1, Duration.between(Instant.now(), expiresAt).toMillis()));
+                })
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                         new JacksonJsonRedisSerializer<>(mapper, type)));
     }

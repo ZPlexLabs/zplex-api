@@ -42,7 +42,7 @@ public class MoviesRepository extends MediaRepository {
         String sql = "SELECT m.id, m.title, m.poster_path, m.backdrop_path, m.release_year " +
                 "FROM movies m INNER JOIN files f ON m.file_id = f.id " +
                 "WHERE " + accessPredicateSql("m") + " " +
-                "ORDER BY f.modified_time DESC LIMIT ?";
+                "ORDER BY f.modified_time DESC NULLS LAST, m.id ASC LIMIT ?";
         LOGGER.info("Fetching " + count + " latest movies from database...");
         RatingParameters ratings = ratingParameters(access);
         return jdbcTemplate.query(connection -> {

@@ -60,7 +60,7 @@ public class TvShowsRepository extends MediaRepository {
                              INNER JOIN files f ON e.file_id = f.id
                     WHERE %s
                     GROUP BY s.id, s.title, s.poster_path, s.backdrop_path, s.release_year, s.release_year_to
-                    ORDER BY MAX(f.modified_time) DESC
+                    ORDER BY MAX(f.modified_time) DESC NULLS LAST, s.id ASC
                     LIMIT ?
                 """.formatted(accessPredicateSql("s"));
         LOGGER.info("Fetching " + count + " latest shows from database...");
