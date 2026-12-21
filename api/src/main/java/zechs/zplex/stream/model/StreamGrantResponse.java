@@ -1,10 +1,11 @@
 package zechs.zplex.stream.model;
 
+import java.net.URI;
+import java.time.Instant;
+
 public record StreamGrantResponse(
+        URI url,
         String grant,
-        String tokenType
-) {
-    public StreamGrantResponse(String grant) {
-        this(grant, "Bearer");
-    }
-}
+        String tokenType,
+        Instant expiresAt
+) {}

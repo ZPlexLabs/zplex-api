@@ -13,7 +13,9 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -82,20 +84,33 @@ public class JwtUtil {
                 .compact();
     }
 
-    public String generateStreamGrant(User user, String fileId) {
-        Instant now = Instant.now();
-        return Jwts.builder()
+    public SignedGrant generateStreamGrant(User user, String fileId, GrantType type) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant expires = now.plus(GRANT_LIFETIME);
+        String grant = Jwts.builder()
                 .id(UUID.randomUUID().toString())
                 .claim("username", user.getUsername())
                 .claim("fileId", fileId)
-                .claim("grantType", "stream")
+                .claim("grantType", type.route())
                 .issuer(TOKEN_ISSUER)
                 .issuedAt(Date.from(now))
-                .expiration(Date.from(now.plus(GRANT_LIFETIME)))
+                .expiration(Date.from(expires))
                 .signWith(streamGrantKey, Jwts.SIG.HS256)
                 .compact();
+        return new SignedGrant(grant, expires);
     }
 
     public record AccessSession(UUID accountId, UUID sessionId) {
+    }
+
+    public enum GrantType {
+        STREAM, DOWNLOAD;
+
+        public String route() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+    }
+
+    public record SignedGrant(String token, Instant expiresAt) {
     }
 }

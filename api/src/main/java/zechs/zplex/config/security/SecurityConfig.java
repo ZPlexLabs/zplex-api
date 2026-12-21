@@ -48,8 +48,8 @@ public class SecurityConfig {
                         .authenticated()
 
                         // Short-lived stream grants
-                        .requestMatchers("/api/stream/grant/**")
-                        .hasAuthority(Capabilities.STREAM.getIdAsString())
+                        .requestMatchers("/api/stream/grant/{fileId}", "/api/download/grant/{fileId}")
+                        .authenticated()
 
                         // Admin endpoints
                         .requestMatchers("/api/auth/signup")

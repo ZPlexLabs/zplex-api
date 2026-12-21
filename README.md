@@ -101,12 +101,20 @@ returns `204`, and revokes all sessions, including the caller's. New passwords m
 at least eight characters and at most 72 UTF-8 bytes. `ADMIN_PASSWORD` is only for first
 boot; the bootstrap admin changes its password via the self-service endpoint.
 
-## Stream grants (`/api/stream`)
+## Playback and download grants
 
-`GET /api/stream/grant/{fileId}` requires the `STREAM` capability. The API resolves the file
-to its movie or episode, applies the caller's library, parental-rating, and blacklist rules,
-then returns a signed HS256 grant valid for approximately two minutes. The grant contains the
-file id and caller username and is intended for the stream worker; it is not an API access token.
+Use the API access JWT to call `GET /api/stream/grant/{fileId}` (`STREAM`) or
+`GET /api/download/grant/{fileId}` (both `STREAM` and `DOWNLOAD`). The API checks the active
+session and the file's current library, rating, and blacklist rules. Missing or invalid
+sessions return `401`, missing capabilities `403`, and missing or inaccessible files `404`.
+
+The response is `{url, grant, tokenType, expiresAt}`. `expiresAt` is UTC and matches the
+two-minute grant expiry. Send `Authorization: Bearer <grant>` to `url` on the Worker;
+the URL itself is not a credential. Playback and download grants are not interchangeable.
+To start another request after expiry, get a new grant from the API. Revocation prevents
+new grants but does not invalidate ones already issued before their expiry or interrupt
+an accepted transfer. See the [Worker guide](https://github.com/ZPlexLabs/zplex-stream#renewal-and-range-transfers)
+for safe range retries.
 
 ## 📺 Watch state (`/api/me`)
 
@@ -182,7 +190,7 @@ The list below reflects what the runtime currently requires.
 
 | Variable | Description | Default |
 |----------|-------------|---------|
-| `ZPLEX_STREAM_HOST` | Public URL of deployed `zplex-stream` returned by `GET /api/config`. | Empty string |
+| `ZPLEX_STREAM_HOST` | Public HTTPS origin of deployed `zplex-stream`, required for grant issuance. | No grants (`503`) |
 | `ZPLEX_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins for CORS allow-list. | Deny all browser origins |
 | `ZPLEX_API_DOCS_ENABLED` | Enable Swagger UI and OpenAPI endpoints. When enabled they are public. | `false` |
 
@@ -207,9 +215,9 @@ users must sign in again.
 
 ### 📂 Streaming from Google Drive
 
-Refer to [zplex-stream](https://github.com/ZPlexLabs/zplex-stream). The API itself
-only needs `ZPLEX_STREAM_HOST` if clients should receive a non-empty streaming host
-from `GET /api/config`.
+Set `ZPLEX_STREAM_HOST` to the [Worker](https://github.com/ZPlexLabs/zplex-stream)
+origin (no path or credentials). Keep `STREAM_GRANT_SECRET` the same in both services,
+and deploy the matching API and Worker together.
 
 ---
 
