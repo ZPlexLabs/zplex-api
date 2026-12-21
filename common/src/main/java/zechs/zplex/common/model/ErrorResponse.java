@@ -1,33 +1,23 @@
 package zechs.zplex.common.model;
 
-public class ErrorResponse {
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 
-    private String message;
-    private String details;
+import java.util.Locale;
 
-    public ErrorResponse(String message, String details) {
-        this.message = message;
-        this.details = details;
+public record ErrorResponse(String code, String message) {
+
+    public static ErrorResponse of(HttpStatus status, String message) {
+        return new ErrorResponse(status.name().toLowerCase(Locale.ROOT), message);
     }
 
-    public ErrorResponse(String details) {
-        this.message = "An error occurred";
-        this.details = details;
+    public static ErrorResponse of(HttpStatusCode status) {
+        HttpStatus known = HttpStatus.resolve(status.value());
+        return known == null ? new ErrorResponse("request_failed", "The request failed.")
+                : of(known, known.getReasonPhrase());
     }
 
-    public String getMessage() {
-        return message;
-    }
-
-    public void setMessage(String message) {
-        this.message = message;
-    }
-
-    public String getDetails() {
-        return details;
-    }
-
-    public void setDetails(String details) {
-        this.details = details;
+    public ErrorResponse(String message) {
+        this("request_failed", message);
     }
 }

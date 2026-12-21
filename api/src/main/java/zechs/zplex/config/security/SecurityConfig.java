@@ -4,7 +4,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -44,52 +43,48 @@ public class SecurityConfig {
                         .requestMatchers(Endpoints.SWAGGER).permitAll()
                         .requestMatchers(Endpoints.PUBLIC).permitAll()
 
-                        // Token Api
-                        .requestMatchers(HttpMethod.POST, Endpoints.AUTH)
-                        .permitAll()
-
                         // Logout (any authenticated user)
-                        .requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/logout/all")
+                        .requestMatchers("/api/auth/logout", "/api/auth/logout/all")
                         .authenticated()
 
                         // Short-lived stream grants
-                        .requestMatchers(HttpMethod.GET, "/api/stream/grant/**")
+                        .requestMatchers("/api/stream/grant/**")
                         .hasAuthority(Capabilities.STREAM.getIdAsString())
 
                         // Admin endpoints
-                        .requestMatchers(HttpMethod.POST, "/api/auth/signup")
+                        .requestMatchers("/api/auth/signup")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.PUT, "/api/auth/admin/users/{username}/capabilities")
+                        .requestMatchers("/api/auth/admin/users/{username}/capabilities")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.GET, "/api/auth/admin/users")
+                        .requestMatchers("/api/auth/admin/users")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.PUT, "/api/auth/admin/users/{username}/access")
+                        .requestMatchers("/api/auth/admin/users/{username}/access")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.POST, "/api/auth/admin/users/{username}/blacklist")
+                        .requestMatchers("/api/auth/admin/users/{username}/blacklist")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.DELETE, "/api/auth/admin/users/{username}/blacklist/{mediaType}/{tmdbId}")
+                        .requestMatchers("/api/auth/admin/users/{username}/blacklist/{mediaType}/{tmdbId}")
                         .hasAuthority(Capabilities.UPDATE_USERS_CAPABILITIES.getIdAsString())
 
-                        .requestMatchers(HttpMethod.DELETE, "/api/auth/admin/users/{username}")
+                        .requestMatchers("/api/auth/admin/users/{username}")
                         .hasAuthority(Capabilities.DELETE_USERS.getIdAsString())
 
                         // View content
-                        .requestMatchers(HttpMethod.GET, Endpoints.VIEW)
+                        .requestMatchers(Endpoints.VIEW)
                         .hasAuthority(Capabilities.VIEW.getIdAsString())
 
                         // Capabilities endpoints
-                        .requestMatchers(HttpMethod.GET, "/api/config/capabilities")
+                        .requestMatchers("/api/config/capabilities")
                         .hasAnyAuthority(Capabilities.getAllCapabilities().stream()
                                 .map(cap -> String.valueOf(cap.getId()))
                                 .toArray(String[]::new))
 
                         // Config endpoint
-                        .requestMatchers(HttpMethod.GET, "/api/config")
+                        .requestMatchers("/api/config")
                         .hasAnyAuthority(
                                 Capabilities.VIEW.getIdAsString(),
                                 Capabilities.STREAM.getIdAsString(),

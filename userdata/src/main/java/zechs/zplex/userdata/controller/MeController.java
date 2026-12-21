@@ -74,7 +74,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while saving watch progress", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -101,7 +101,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while fetching continue-watching", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -128,7 +128,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while fetching watch history", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -155,7 +155,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while dismissing continue-watching item", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -182,7 +182,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while fetching watchlist", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -207,7 +207,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while adding to watchlist", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -232,7 +232,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while removing from watchlist", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -259,7 +259,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while fetching played", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -285,7 +285,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while marking played", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -312,7 +312,7 @@ public class MeController {
             LOGGER.log(Level.SEVERE, "Exception while unmarking played", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 }

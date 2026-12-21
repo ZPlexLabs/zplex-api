@@ -64,7 +64,7 @@ public class SuggestionsController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -96,7 +96,7 @@ public class SuggestionsController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 

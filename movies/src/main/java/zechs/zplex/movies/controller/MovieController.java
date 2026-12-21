@@ -91,7 +91,7 @@ public class MovieController {
             LOGGER.log(Level.SEVERE, "Exception while fetching latest movies", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -142,7 +142,7 @@ public class MovieController {
             if (pageNumberByValue > pageCount && pageCount != 0) {
                 return ResponseEntity.badRequest()
                         .body(new ErrorResponse(
-                                "Invalid page number",
+                                "invalid_page_number",
                                 String.format("Requested page %d exceeds total pages %d", pageNumberByValue, pageCount)
                         ));
             }
@@ -156,7 +156,7 @@ public class MovieController {
             LOGGER.log(Level.SEVERE, "Exception while fetching movies", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -210,7 +210,7 @@ public class MovieController {
             LOGGER.log(Level.SEVERE, "Exception while fetching movie details for id=" + tmdbId, e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 

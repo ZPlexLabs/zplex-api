@@ -13,10 +13,6 @@ public class Endpoints {
             "/api/auth/refresh"
     };
 
-    public static final String[] AUTH = {
-            "/api/auth/refresh"
-    };
-
     public static final String[] VIEW = {
             "/api/movie/**",
             "/api/tvshows/**",

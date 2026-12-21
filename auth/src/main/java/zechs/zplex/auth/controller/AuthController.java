@@ -114,7 +114,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during login", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -143,7 +143,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during signup", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -176,7 +176,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during updating capabilities", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -205,7 +205,7 @@ public class AuthController {
             LOGGER.warning("AdminDeletionNotAllowed exception: " + e.getMessage());
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.FORBIDDEN));
         } catch (UserDoesNotExist notExist) {
             LOGGER.warning("UserDoesNotExist exception for username: " + username);
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
@@ -213,7 +213,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during deleting user", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -235,7 +235,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during listing users", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -271,7 +271,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during updating access", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -300,7 +300,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during blacklisting title", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
@@ -330,7 +330,7 @@ public class AuthController {
             LOGGER.log(Level.SEVERE, "Exception during removing blacklist title", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(new ErrorResponse(e.getMessage()));
+                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
     }
 
