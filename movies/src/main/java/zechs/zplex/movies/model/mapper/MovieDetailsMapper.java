@@ -25,6 +25,7 @@ public class MovieDetailsMapper implements RowMapper<MovieDetails> {
             String title = rs.getString("title");
             Integer collectionId = rs.getObject("collection_id") != null ? rs.getInt("collection_id") : null;
             String fileId = rs.getString("file_id");
+            Long fileSizeBytes = rs.getObject("file_size_bytes", Long.class);
             String imdbId = rs.getString("imdb_id");
             String imdbRating = rs.getString("imdb_rating");
             Long imdbVotes = rs.getObject("imdb_votes") != null ? rs.getLong("imdb_votes") : null;
@@ -60,7 +61,7 @@ public class MovieDetailsMapper implements RowMapper<MovieDetails> {
                     .map(map -> new IdNamePair((Integer) map.get("id"), (String) map.get("title")))
                     .toList();
 
-            return new MovieDetails(tmdbId, title, collectionId, fileId, imdbId, imdbRating, imdbVotes, releaseDate, releaseYear, parentalRating, runtime, posterPath, backdropPath, logoPath, trailerLink, tagline, plot, director, genres, studios, casts, crews, collections);
+            return new MovieDetails(tmdbId, title, collectionId, fileId, fileSizeBytes, imdbId, imdbRating, imdbVotes, releaseDate, releaseYear, parentalRating, runtime, posterPath, backdropPath, logoPath, trailerLink, tagline, plot, director, genres, studios, casts, crews, collections);
         } catch (Exception e) {
             throw new SQLException("Error mapping MovieDetails", e);
         }

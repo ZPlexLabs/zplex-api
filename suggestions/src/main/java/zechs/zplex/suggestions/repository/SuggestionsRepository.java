@@ -60,7 +60,8 @@ public class SuggestionsRepository {
             ps.setInt(1, count);
             ps.setBoolean(2, access.isLibraryAllowed(Library.MOVIES.getId()));
             ps.setBoolean(3, access.isLibraryAllowed(Library.SHOWS.getId()));
-            setArrayExact(ps, 4, connection, ratingNormalizer.allowedRatings(distinctRatings, access.getMaxRatingRank()), "TEXT");
+            setArrayExact(ps, 4, connection,
+                    ratingNormalizer.allowedRatings(distinctRatings, access.getMaxRatingRank(), access.isAllowUnrated()), "TEXT");
             ps.setBoolean(5, access.isAllowUnrated());
             setArrayExact(ps, 6, connection, ratingNormalizer.unratedRatings(distinctRatings), "TEXT");
             setArrayExact(ps, 7, connection, access.getBlacklistedTmdbIds(MediaType.MOVIE).toArray(new Integer[0]), "INTEGER");

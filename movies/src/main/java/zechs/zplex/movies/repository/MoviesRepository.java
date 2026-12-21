@@ -61,7 +61,10 @@ public class MoviesRepository extends MediaRepository {
     }
 
     public MovieDetails getMovieById(Integer tmdbId) {
-        String sql = "SELECT * from " + MOVIES_DETAILS_VIEW_NAME + " WHERE id = ? LIMIT 1";
+        String sql = """
+                SELECT m.*, f.size AS file_size_bytes FROM %s m
+                LEFT JOIN files f ON f.id = m.file_id WHERE m.id = ?
+                """.formatted(MOVIES_DETAILS_VIEW_NAME);
         LOGGER.info("Fetching " + tmdbId + " movie details from database...");
         return jdbcTemplate.queryForObject(sql, new MovieDetailsMapper(), tmdbId);
     }

@@ -50,17 +50,14 @@ public abstract class MediaRepository {
         FilterSanitizer.removeDuplicates(filter);
         RatingParameters ratings = ratingParameters(access, filterConfig.getParentalRatings());
 
-        int validatedPageNumber = pageNumber == null || pageNumber < 0 ? 0 : pageNumber;
-        int validatedPageSize = pageSize == null || pageSize <= 0 ? 25 : pageSize;
-
         LOGGER.log(Level.INFO, "Fetching media: filter={0}, sort={1}, order={2}, pageNumber={3}, pageSize={4}, includeNull={5}",
-                new Object[]{filter, sort, order, validatedPageNumber, validatedPageSize, includeNull});
+                new Object[]{filter, sort, order, pageNumber, pageSize, includeNull});
 
         String sql = "SELECT * FROM search_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         return jdbcTemplate.query(connection ->
                         prepareMediaStatement(connection, sql, filter, sort, order, includeNull,
-                                validatedPageNumber, validatedPageSize, access, ratings),
+                                pageNumber, pageSize, access, ratings),
                 new MediaListItemMapper());
     }
 
@@ -153,7 +150,7 @@ public abstract class MediaRepository {
     }
 
     private RatingParameters ratingParameters(UserAccess access, List<String> ratings) {
-        return new RatingParameters(ratingNormalizer.allowedRatings(ratings, access.getMaxRatingRank()),
+        return new RatingParameters(ratingNormalizer.allowedRatings(ratings, access.getMaxRatingRank(), access.isAllowUnrated()),
                 ratingNormalizer.unratedRatings(ratings));
     }
 

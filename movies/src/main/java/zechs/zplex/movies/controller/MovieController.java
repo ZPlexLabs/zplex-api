@@ -6,6 +6,8 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -117,47 +119,28 @@ public class MovieController {
             @RequestParam(required = false) Optional<SortBy> sortBy,
             @RequestParam(required = false) Optional<OrderBy> orderBy,
             @RequestParam(required = false) Optional<String> filterBy,
-            @RequestParam(required = false) Optional<Integer> pageNumber,
-            @RequestParam(required = false) Optional<Integer> pageSize,
+            @RequestParam(defaultValue = "1") @Min(1) int pageNumber,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int pageSize,
             @RequestParam(required = false, defaultValue = "true") Boolean includeNull,
             @AuthenticationPrincipal User user
     ) {
-        try {
-            SortBy sortByValue = sortBy.orElse(SortBy.TITLE);
-            OrderBy orderByValue = orderBy.orElse(OrderBy.ASC);
-            String filterByValue = filterBy.orElse("");
-            Integer pageNumberByValue = pageNumber.orElse(1);
-            Integer pageSizeByValue = pageSize.orElse(25);
-
-            UserAccess access = userAccessService.getAccess(user.getUsername());
-            if (!access.isLibraryAllowed(Library.MOVIES.getId())) {
-                return ResponseEntity.status(HttpStatus.OK)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .body(new PaginatedResponse<>(List.of(), pageNumberByValue, 0));
-            }
-
-            Filter filters = FilterExtractor.parseFilters(filterByValue);
-            Integer count = moviesRepository.countMovies(filters, sortByValue, includeNull, access);
-            int pageCount = (int) Math.ceil((double) count / pageSizeByValue);
-            if (pageNumberByValue > pageCount && pageCount != 0) {
-                return ResponseEntity.badRequest()
-                        .body(new ErrorResponse(
-                                "invalid_page_number",
-                                String.format("Requested page %d exceeds total pages %d", pageNumberByValue, pageCount)
-                        ));
-            }
-
-            List<MediaListItem> movies = moviesRepository.getMovies(filters, sortByValue, orderByValue, pageNumberByValue, pageSizeByValue, includeNull, access);
-
-            return ResponseEntity.status(HttpStatus.OK)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(new PaginatedResponse<>(movies, pageNumberByValue, pageCount));
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception while fetching movies", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
+        Filter filters = FilterExtractor.parseCatalogFilters(filterBy.orElse(""));
+        UserAccess access = userAccessService.getAccess(user);
+        if (!access.isLibraryAllowed(Library.MOVIES.getId())) {
+            return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
         }
+        SortBy sort = sortBy.orElse(SortBy.TITLE);
+        int pageCount = Math.ceilDiv(moviesRepository.countMovies(filters, sort, includeNull, access), pageSize);
+        if (pageCount == 0) {
+            return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
+        }
+        if (pageNumber > pageCount) {
+            return ResponseEntity.badRequest().body(new ErrorResponse("invalid_page_number",
+                    String.format("Requested page %d exceeds total pages %d", pageNumber, pageCount)));
+        }
+        List<MediaListItem> movies = moviesRepository.getMovies(filters, sort, orderBy.orElse(OrderBy.ASC),
+                pageNumber, pageSize, includeNull, access);
+        return ResponseEntity.ok(new PaginatedResponse<>(movies, pageNumber, pageCount));
     }
 
     @GetMapping("/{tmdbId}")

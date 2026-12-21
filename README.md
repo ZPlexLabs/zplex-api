@@ -59,6 +59,9 @@ from a missing title) when the title is denied or blacklisted. Suggestion respon
 per user (cache key includes an access fingerprint) so access changes take effect without
 leaking restricted titles.
 Episode requests also require the season to belong to the requested show.
+Movie details and season episode responses include `fileSizeBytes`, a 64-bit byte count
+from the latest Sync file listing, or `null` when no file size is available. The API does
+not probe or download media to produce this field.
 
 `POST /api/auth/login` reserves an attempt against both the client IP and username before
 checking credentials. If either fixed-window limit is reached, it returns `429` with
@@ -173,7 +176,12 @@ User-owned, ordered playlists (tables `playlist`, `playlist_item`), all scoped t
 ---
 
 Catalog pagination counts use the selected sort field for null exclusion and return
-stable results with nulls last. Apply the matching `zplex-sync` catalog migration
+stable results with nulls last. `pageNumber` starts at 1; `pageSize` defaults to 25 and
+must be between 1 and 100. `RANDOM` is not supported. Catalog `filterBy` accepts
+`genres(...)`, `studios(...)`, `years(...)` and `parentalRatings(...)`. Rating values
+are case-insensitive and can include spaces, for example `parentalRatings("Not Rated", PG-13)`.
+Malformed syntax, unknown values in accessible libraries, and unsupported `playstate` or
+`status` filters return `400`. Apply the matching `zplex-sync` catalog migration
 `002_catalog_count_and_sort.sql` before deploying this API version.
 
 ## 📦 Requirements

@@ -12,6 +12,7 @@ public record MovieDetails(
         String title,
         Integer collectionId,
         String fileId,
+        Long fileSizeBytes,
         String imdbId,
         String imdbRating,
         Long imdbVotes,

@@ -9,6 +9,7 @@ public record Episode(
         Short runtime,
         String release_date,
         String stillPath,
-        String fileId
+        String fileId,
+        Long fileSizeBytes
 ) {
 }

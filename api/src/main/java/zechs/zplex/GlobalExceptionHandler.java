@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import jakarta.validation.ConstraintViolationException;
 import zechs.zplex.common.model.ErrorResponse;
+import zechs.zplex.filter_parser.exception.InvalidFilterException;
 
 import java.sql.SQLException;
 import java.util.logging.Level;
@@ -45,6 +46,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<ErrorResponse> handleConstraintViolation(ConstraintViolationException ex) {
         logger.log(Level.FINE, "Request parameter validation failed");
         return ResponseEntity.badRequest().body(ErrorResponse.of(HttpStatus.BAD_REQUEST, "Invalid request parameters."));
+    }
+
+    @ExceptionHandler(InvalidFilterException.class)
+    public ResponseEntity<ErrorResponse> handleInvalidFilter(InvalidFilterException ex) {
+        logger.fine("Catalog filter rejected");
+        return ResponseEntity.badRequest().body(new ErrorResponse("invalid_filter", ex.getMessage()));
     }
 
     @Override

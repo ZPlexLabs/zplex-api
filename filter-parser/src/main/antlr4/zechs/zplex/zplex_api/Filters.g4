@@ -20,13 +20,17 @@ CONTINUING:       'continuing';
 ENDED:            'ended';
 
 // rules to match list of identifiers (unquoted strings) and integers (allow empty lists)
-listOfIntegers: (INT (COMMA INT)*)?;
-listOfParentalRatings: (RATING (COMMA RATING)*)?;
+listOfIntegers: integer (COMMA integer)*;
+integer: INT | QUOTE INT QUOTE;
+listOfParentalRatings: rating (COMMA rating)*;
+rating: ratingWord+ | QUOTE ratingWord+ QUOTE;
+ratingWord: RATING | INT;
 
 // formatting lexers
 COMMA:            ',';
 LPAREN:           '(';
 RPAREN:           ')';
+QUOTE:            '"';
 INT:              [0-9]+;
 RATING:          [a-z0-9+-]+;
 WS:               [ \t\r\n]+ -> skip;

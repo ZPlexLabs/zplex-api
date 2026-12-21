@@ -1,11 +1,15 @@
 package zechs.zplex.filter_parser;
 
+import org.antlr.v4.runtime.BaseErrorListener;
 import org.antlr.v4.runtime.CharStream;
 import org.antlr.v4.runtime.CharStreams;
 import org.antlr.v4.runtime.CommonTokenStream;
+import org.antlr.v4.runtime.RecognitionException;
+import org.antlr.v4.runtime.Recognizer;
+import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 import org.antlr.v4.runtime.tree.ParseTreeWalker;
-import org.antlr.v4.runtime.tree.TerminalNode;
+import zechs.zplex.filter_parser.exception.InvalidFilterException;
 import zechs.zplex.filter_parser.model.Filter;
 import zechs.zplex.filter_parser.model.enums.Playstate;
 import zechs.zplex.filter_parser.model.enums.Status;
@@ -13,39 +17,57 @@ import zechs.zplex.zplex_api.FiltersBaseListener;
 import zechs.zplex.zplex_api.FiltersLexer;
 import zechs.zplex.zplex_api.FiltersParser;
 
-import java.util.List;
 import java.util.Locale;
+import java.util.function.IntConsumer;
+import java.util.stream.Collectors;
 
 public class FilterExtractor {
 
     public static Filter parseFilters(String input) {
-        Filter result = new Filter();
-
         if (!areParenthesesValid(input)) {
-            result.setPlaystate(null);
-            result.setGenres(List.of());
-            result.setStudios(List.of());
-            result.setParentalRatings(List.of());
-            result.setYears(List.of());
-            result.setStatus(null);
+            return new Filter();
+        }
+        return parse(input, false);
+    }
+
+    public static Filter parseCatalogFilters(String input) {
+        if (input.length() > 2048) {
+            throw new InvalidFilterException("Filter expression must not exceed 2048 characters.");
+        }
+        return parse(input, true);
+    }
+
+    private static Filter parse(String input, boolean strict) {
+        Filter result = new Filter();
+        if (input.isBlank()) {
             return result;
         }
 
-        CharStream charStream = CharStreams.fromString(input.trim().toLowerCase(Locale.ENGLISH));
+        CharStream charStream = CharStreams.fromString(input.strip().toLowerCase(Locale.ROOT));
         FiltersLexer lexer = new FiltersLexer(charStream);
-        lexer.removeErrorListeners(); // MUST REMOVE WHEN DEBUGGING
-
+        lexer.removeErrorListeners();
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         FiltersParser parser = new FiltersParser(tokens);
-        parser.removeErrorListeners(); // MUST REMOVE WHEN DEBUGGING
-
+        parser.removeErrorListeners();
+        if (strict) {
+            lexer.addErrorListener(REJECT_SYNTAX);
+            parser.addErrorListener(REJECT_SYNTAX);
+        }
         ParseTree tree = parser.filters();
-
-        ParseTreeWalker walker = new ParseTreeWalker();
-        walker.walk(new FilterListener(result), tree);
-
+        if (strict && parser.getCurrentToken().getType() != Token.EOF) {
+            throw new InvalidFilterException("Malformed filter expression.");
+        }
+        ParseTreeWalker.DEFAULT.walk(new FilterListener(result, strict), tree);
         return result;
     }
+
+    private static final BaseErrorListener REJECT_SYNTAX = new BaseErrorListener() {
+        @Override
+        public void syntaxError(Recognizer<?, ?> recognizer, Object offendingSymbol, int line, int column,
+                                String message, RecognitionException exception) {
+            throw new InvalidFilterException("Malformed filter expression.");
+        }
+    };
 
     /**
      * Checks if the input has balanced and non-nested parentheses.
@@ -73,13 +95,18 @@ public class FilterExtractor {
 
     private static class FilterListener extends FiltersBaseListener {
         private final Filter result;
+        private final boolean strict;
 
-        public FilterListener(Filter result) {
+        public FilterListener(Filter result, boolean strict) {
             this.result = result;
+            this.strict = strict;
         }
 
         @Override
         public void exitPlaystate(FiltersParser.PlaystateContext ctx) {
+            if (strict) {
+                throw new InvalidFilterException("Playstate is not supported on catalog lists yet.");
+            }
             if (ctx.ANY() != null) {
                 result.setPlaystate(Playstate.ANY);
             } else if (ctx.PLAYED() != null) {
@@ -91,46 +118,49 @@ public class FilterExtractor {
 
         @Override
         public void exitGenres(FiltersParser.GenresContext ctx) {
-            if (ctx.listOfIntegers() != null) {
-                for (TerminalNode node : ctx.listOfIntegers().INT()) {
-                    int genre = Integer.parseInt(node.getText());
-                    result.addGenre(genre);
-                }
-            }
+            addIntegers(ctx.listOfIntegers(), result::addGenre);
         }
 
         @Override
         public void exitParentalRatings(FiltersParser.ParentalRatingsContext ctx) {
             if (ctx.listOfParentalRatings() != null) {
-                for (TerminalNode node : ctx.listOfParentalRatings().RATING()) {
-                    String parentRating = node.getText();
-                    result.addParentRating(parentRating);
+                for (var rating : ctx.listOfParentalRatings().rating()) {
+                    result.addParentRating(rating.ratingWord().stream().map(ParseTree::getText)
+                            .collect(Collectors.joining(" ")));
                 }
             }
         }
 
         @Override
         public void exitStudios(FiltersParser.StudiosContext ctx) {
-            if (ctx.listOfIntegers() != null) {
-                for (TerminalNode node : ctx.listOfIntegers().INT()) {
-                    int studio = Integer.parseInt(node.getText());
-                    result.addStudio(studio);
-                }
-            }
+            addIntegers(ctx.listOfIntegers(), result::addStudio);
         }
 
         @Override
         public void exitYears(FiltersParser.YearsContext ctx) {
-            if (ctx.listOfIntegers() != null) {
-                for (TerminalNode node : ctx.listOfIntegers().INT()) {
-                    int year = Integer.parseInt(node.getText());
-                    result.addYears(year);
+            addIntegers(ctx.listOfIntegers(), result::addYears);
+        }
+
+        private static void addIntegers(FiltersParser.ListOfIntegersContext values, IntConsumer add) {
+            if (values != null) {
+                for (var value : values.integer()) {
+                    if (value.INT() == null) {
+                        continue;
+                    }
+                    try {
+                        add.accept(Integer.parseInt(value.INT().getText()));
+                    } catch (NumberFormatException exception) {
+                        throw new InvalidFilterException("Filter numbers must fit a 32-bit integer.");
+                    }
                 }
             }
         }
 
         @Override
         public void exitStatus(FiltersParser.StatusContext ctx) {
+            if (strict) {
+                throw new InvalidFilterException("Show status is not supported on catalog lists yet.");
+            }
             if (ctx.ANY() != null) {
                 result.setStatus(Status.ANY);
             } else if (ctx.CONTINUING() != null) {

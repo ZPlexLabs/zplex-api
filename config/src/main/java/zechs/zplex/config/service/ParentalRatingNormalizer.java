@@ -57,8 +57,8 @@ public class ParentalRatingNormalizer {
     }
 
     // Distinct raw ratings within the ceiling; null = no ceiling (user clears the top rank).
-    public String[] allowedRatings(Collection<String> distinctRatings, int maxRatingRank) {
-        if (maxRatingRank >= MAX_DEFINED_RANK) {
+    public String[] allowedRatings(Collection<String> distinctRatings, int maxRatingRank, boolean allowUnrated) {
+        if (maxRatingRank >= MAX_DEFINED_RANK && allowUnrated) {
             return null;
         }
         return distinctRatings.stream()

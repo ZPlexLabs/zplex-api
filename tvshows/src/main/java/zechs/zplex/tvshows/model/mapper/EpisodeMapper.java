@@ -18,6 +18,8 @@ public class EpisodeMapper implements RowMapper<Episode> {
         String releaseDate = rs.getString("release_date");
         String stillPath = rs.getString("still_path");
         String fileId = rs.getString("file_id");
-        return new Episode(episodeId, title, episodeNumber, seasonNumber, overview, runtime, releaseDate, stillPath, fileId);
+        Long fileSizeBytes = rs.getObject("file_size_bytes", Long.class);
+        return new Episode(episodeId, title, episodeNumber, seasonNumber, overview, runtime, releaseDate, stillPath,
+                fileId, fileSizeBytes);
     }
 }
