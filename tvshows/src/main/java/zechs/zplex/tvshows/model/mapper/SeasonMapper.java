@@ -16,6 +16,6 @@ public class SeasonMapper implements RowMapper<Season> {
         String posterPath = rs.getString("poster_path");
         Short seasonNumber = rs.getObject("season_number") != null ? rs.getShort("season_number") : null;
         Short episodeCount = rs.getObject("episode_count") != null ? rs.getShort("episode_count") : null;
-        return new Season(seasonId, seasonName, posterPath, releaseDate, releaseYear, seasonNumber, episodeCount);
+        return new Season(seasonId, seasonName, posterPath, releaseDate, releaseYear, seasonNumber, episodeCount, null);
     }
 }

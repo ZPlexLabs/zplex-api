@@ -4,6 +4,7 @@ import zechs.zplex.config.model.IdNamePair;
 import zechs.zplex.media.model.Cast;
 import zechs.zplex.media.model.Crew;
 import zechs.zplex.media.model.Studio;
+import zechs.zplex.media.model.WatchState;
 
 import java.util.List;
 
@@ -31,5 +32,11 @@ public record MovieDetails(
         List<Studio> studios,
         List<Cast> casts,
         List<Crew> crews,
-        List<IdNamePair> collections) {
+        List<IdNamePair> collections,
+        WatchState watchState) {
+    public MovieDetails withWatchState(WatchState state) {
+        return new MovieDetails(tmdbId, title, collectionId, fileId, fileSizeBytes, imdbId, imdbRating,
+                imdbVotes, releaseDate, releaseYear, parentalRating, runtime, posterPath, backdropPath,
+                logoPath, trailerLink, tagline, plot, director, genres, studios, casts, crews, collections, state);
+    }
 }

@@ -31,8 +31,10 @@ import zechs.zplex.filter_parser.FilterExtractor;
 import zechs.zplex.filter_parser.exception.InvalidFilterException;
 import zechs.zplex.filter_parser.model.Filter;
 import zechs.zplex.media.model.MediaListItem;
+import zechs.zplex.media.model.WatchState;
 import zechs.zplex.media.model.query_filters.OrderBy;
 import zechs.zplex.media.model.query_filters.SortBy;
+import zechs.zplex.media.repository.CatalogWatchStateRepository;
 import zechs.zplex.movies.model.LatestMovie;
 import zechs.zplex.movies.model.MovieDetails;
 import zechs.zplex.movies.repository.MoviesRepository;
@@ -51,13 +53,15 @@ public class MovieController {
     private final MoviesRepository moviesRepository;
     private final UserAccessService userAccessService;
     private final ParentalRatingNormalizer ratingNormalizer;
+    private final CatalogWatchStateRepository watchState;
 
     @Autowired
     public MovieController(MoviesRepository moviesRepository, UserAccessService userAccessService,
-                          ParentalRatingNormalizer ratingNormalizer) {
+                          ParentalRatingNormalizer ratingNormalizer, CatalogWatchStateRepository watchState) {
         this.moviesRepository = moviesRepository;
         this.userAccessService = userAccessService;
         this.ratingNormalizer = ratingNormalizer;
+        this.watchState = watchState;
     }
 
     @GetMapping("/latest")
@@ -133,6 +137,9 @@ public class MovieController {
         }
         List<MediaListItem> movies = moviesRepository.getMovies(filters, sort, orderBy.orElse(OrderBy.ASC),
                 pageNumber, pageSize, includeNull, access, user.getAccountId(), q);
+        var states = watchState.titles(user.getAccountId(), zechs.zplex.common.model.MediaType.MOVIE,
+                movies.stream().map(MediaListItem::getTmdbId).toList());
+        movies.forEach(movie -> movie.setWatchState(states.getOrDefault(movie.getTmdbId(), WatchState.UNWATCHED)));
         return ResponseEntity.ok(new PaginatedResponse<>(movies, pageNumber, pageCount));
     }
 
@@ -174,9 +181,11 @@ public class MovieController {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(new ErrorResponse("Movie with id " + tmdbId + " does not exists"));
             }
+            var state = watchState.titles(user.getAccountId(), zechs.zplex.common.model.MediaType.MOVIE, List.of(tmdbId))
+                    .getOrDefault(tmdbId, WatchState.UNWATCHED);
             return ResponseEntity.status(HttpStatus.OK)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(movie);
+                    .body(movie.withWatchState(state));
         } catch (EmptyResultDataAccessException e) {
             LOGGER.log(Level.WARNING, "No movie found with id " + tmdbId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)

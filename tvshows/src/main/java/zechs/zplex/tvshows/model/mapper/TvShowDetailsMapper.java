@@ -50,7 +50,7 @@ public class TvShowDetailsMapper implements RowMapper<TvShowDetails> {
             if (latestSeasonJson != null && !latestSeasonJson.isEmpty()) {
                 latestSeason = objectMapper.readValue(latestSeasonJson, Season.class);
             }
-            return new TvShowDetails(tmdbId, title, imdbId, imdbRating, imdbVotes, releaseDate, release, parentalRating, posterPath, backdropPath, logoPath, trailerLink, plot, director, genres, studios, casts, crews, latestSeason);
+            return new TvShowDetails(tmdbId, title, imdbId, imdbRating, imdbVotes, releaseDate, release, parentalRating, posterPath, backdropPath, logoPath, trailerLink, plot, director, genres, studios, casts, crews, latestSeason, null);
         } catch (Exception e) {
             throw new SQLException("Error mapping TvShowDetails", e);
         }

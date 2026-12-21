@@ -4,6 +4,7 @@ import zechs.zplex.config.model.IdNamePair;
 import zechs.zplex.media.model.Cast;
 import zechs.zplex.media.model.Crew;
 import zechs.zplex.media.model.Studio;
+import zechs.zplex.media.model.WatchState;
 
 import java.util.List;
 
@@ -26,5 +27,11 @@ public record TvShowDetails(
         List<Studio> studios,
         List<Cast> casts,
         List<Crew> crews,
-        Season latestSeason) {
+        Season latestSeason,
+        WatchState watchState) {
+    public TvShowDetails withWatchState(WatchState state, WatchState seasonState) {
+        return new TvShowDetails(tmdbId, title, imdbId, imdbRating, imdbVotes, releaseDate, release, parentalRating,
+                posterPath, backdropPath, logoPath, trailerLink, plot, director, genres, studios, casts, crews,
+                latestSeason == null ? null : latestSeason.withWatchState(seasonState), state);
+    }
 }

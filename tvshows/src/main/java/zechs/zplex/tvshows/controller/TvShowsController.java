@@ -31,8 +31,10 @@ import zechs.zplex.config.service.ParentalRatingNormalizer;
 import zechs.zplex.filter_parser.FilterExtractor;
 import zechs.zplex.filter_parser.model.Filter;
 import zechs.zplex.media.model.MediaListItem;
+import zechs.zplex.media.model.WatchState;
 import zechs.zplex.media.model.query_filters.OrderBy;
 import zechs.zplex.media.model.query_filters.SortBy;
+import zechs.zplex.media.repository.CatalogWatchStateRepository;
 import zechs.zplex.tvshows.model.Episode;
 import zechs.zplex.tvshows.model.LatestTvShow;
 import zechs.zplex.tvshows.model.Season;
@@ -53,13 +55,15 @@ public class TvShowsController {
     private final TvShowsRepository tvShowsRepository;
     private final UserAccessService userAccessService;
     private final ParentalRatingNormalizer ratingNormalizer;
+    private final CatalogWatchStateRepository watchState;
 
     @Autowired
     public TvShowsController(TvShowsRepository tvShowsRepository, UserAccessService userAccessService,
-                            ParentalRatingNormalizer ratingNormalizer) {
+                            ParentalRatingNormalizer ratingNormalizer, CatalogWatchStateRepository watchState) {
         this.tvShowsRepository = tvShowsRepository;
         this.userAccessService = userAccessService;
         this.ratingNormalizer = ratingNormalizer;
+        this.watchState = watchState;
     }
 
     @GetMapping("/latest")
@@ -132,6 +136,9 @@ public class TvShowsController {
         }
         List<MediaListItem> shows = tvShowsRepository.getShows(filters, sort, orderBy.orElse(OrderBy.ASC),
                 pageNumber, pageSize, includeNull, access, user.getAccountId(), q);
+        var states = watchState.titles(user.getAccountId(), zechs.zplex.common.model.MediaType.SHOW,
+                shows.stream().map(MediaListItem::getTmdbId).toList());
+        shows.forEach(show -> show.setWatchState(states.getOrDefault(show.getTmdbId(), WatchState.UNWATCHED)));
         return ResponseEntity.ok(new PaginatedResponse<>(shows, pageNumber, pageCount));
     }
 
@@ -169,9 +176,14 @@ public class TvShowsController {
                 LOGGER.log(Level.WARNING, "Access denied to TV Show id " + tmdbId + " for user " + user.getUsername());
                 return notFound(tmdbId);
             }
+            var state = watchState.titles(user.getAccountId(), zechs.zplex.common.model.MediaType.SHOW, List.of(tmdbId))
+                    .getOrDefault(tmdbId, WatchState.UNWATCHED);
+            var seasonState = show.latestSeason() == null ? WatchState.UNWATCHED
+                    : watchState.seasons(user.getAccountId(), tmdbId)
+                            .getOrDefault(show.latestSeason().id(), WatchState.UNWATCHED);
             return ResponseEntity.status(HttpStatus.OK)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(show);
+                    .body(show.withWatchState(state, seasonState));
         } catch (EmptyResultDataAccessException e) {
             LOGGER.log(Level.WARNING, "No TV Show found with id " + tmdbId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -225,9 +237,11 @@ public class TvShowsController {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(new ErrorResponse("No seasons found for TV Show with id " + tmdbId));
             }
+            var states = watchState.seasons(user.getAccountId(), tmdbId);
             return ResponseEntity.status(HttpStatus.OK)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(seasons);
+                    .body(seasons.stream().map(season -> season.withWatchState(
+                            states.getOrDefault(season.id(), WatchState.UNWATCHED))).toList());
         } catch (EmptyResultDataAccessException e) {
             LOGGER.log(Level.WARNING, "No TV Show found with id " + tmdbId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -282,9 +296,11 @@ public class TvShowsController {
                         .contentType(MediaType.APPLICATION_JSON)
                         .body(new ErrorResponse("No episodes found for Season with id " + seasonId));
             }
+            var states = watchState.episodes(user.getAccountId(), tmdbId, seasonId);
             return ResponseEntity.status(HttpStatus.OK)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(episodes);
+                    .body(episodes.stream().map(episode -> episode.withWatchState(
+                            states.getOrDefault(episode.id(), WatchState.UNWATCHED))).toList());
         } catch (EmptyResultDataAccessException e) {
             LOGGER.log(Level.WARNING, "No Season found with id " + seasonId);
             return ResponseEntity.status(HttpStatus.NOT_FOUND)
@@ -296,6 +312,24 @@ public class TvShowsController {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
         }
+    }
+
+    @GetMapping("/{tmdbId}/next-up")
+    @Operation(summary = "Get the next accessible unplayed regular episode")
+    public ResponseEntity<?> nextUp(@PathVariable int tmdbId, @AuthenticationPrincipal User user) {
+        UserAccess access = userAccessService.getAccess(user);
+        if (!access.isLibraryAllowed(Library.SHOWS.getId())) {
+            return notFound(tmdbId);
+        }
+        try {
+            if (isShowHidden(tmdbId, ratingNormalizer.rankOf(tvShowsRepository.getShowRating(tmdbId)), access)) {
+                return notFound(tmdbId);
+            }
+        } catch (EmptyResultDataAccessException missing) {
+            return notFound(tmdbId);
+        }
+        return watchState.nextEpisode(user.getAccountId(), tmdbId)
+                .map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     private boolean isShowHidden(Integer tmdbId, Integer ratingRank, UserAccess access) {

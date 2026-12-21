@@ -168,6 +168,17 @@ until it is `null`. Refresh from the first page after writes or access changes.
 Each item referring to a title includes `media: {title, posterPath}`. Missing and
 inaccessible entries are omitted before pagination without deleting stored data.
 
+Movie/show browse pages, title details, seasons, and episodes include `watchState`:
+`played` plus nullable `progress` (position, duration, episode numbers, last update,
+and resume visibility). Show-level state considers only regular episodes with a
+file. Season-level state considers playable episodes within that season. A show
+or season with no eligible episodes is not played.
+
+`GET /api/tvshows/{tmdbId}/next-up` returns an accessible unplayed regular episode.
+It prefers the most recent visible resume entry, otherwise the first unplayed
+episode in season and episode order. It returns `204` when none remains and `404`
+for missing or inaccessible shows.
+
 ### Playlists (`/api/me/playlists`)
 
 User-owned, ordered playlists (tables `playlist`, `playlist_item`), all scoped to the caller:

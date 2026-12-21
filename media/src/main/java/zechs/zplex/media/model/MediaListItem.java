@@ -10,6 +10,7 @@ public class MediaListItem {
     private String posterPath;
     private Double imdbRating;
     private String release;
+    private WatchState watchState;
 
     public MediaListItem() {
     }
@@ -60,5 +61,13 @@ public class MediaListItem {
 
     public void setRelease(String release) {
         this.release = release;
+    }
+
+    public WatchState getWatchState() {
+        return watchState;
+    }
+
+    public void setWatchState(WatchState watchState) {
+        this.watchState = watchState;
     }
 }

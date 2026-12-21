@@ -20,6 +20,6 @@ public class EpisodeMapper implements RowMapper<Episode> {
         String fileId = rs.getString("file_id");
         Long fileSizeBytes = rs.getObject("file_size_bytes", Long.class);
         return new Episode(episodeId, title, episodeNumber, seasonNumber, overview, runtime, releaseDate, stillPath,
-                fileId, fileSizeBytes);
+                fileId, fileSizeBytes, null);
     }
 }
