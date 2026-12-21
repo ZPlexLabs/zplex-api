@@ -156,6 +156,7 @@ The list below reflects what the runtime currently requires.
 |----------|-------------|---------|
 | `ZPLEX_STREAM_HOST` | Public URL of deployed `zplex-stream` returned by `GET /api/config`. | Empty string |
 | `ZPLEX_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins for CORS allow-list. | Deny all browser origins |
+| `ZPLEX_API_DOCS_ENABLED` | Enable Swagger UI and OpenAPI endpoints. When enabled they are public. | `false` |
 
 **Spring Boot Properties (auto-configured in `application.properties`):**
 
