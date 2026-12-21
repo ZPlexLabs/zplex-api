@@ -35,7 +35,7 @@ The first admin receives all supported capabilities immediately.
 | Method & path | Body | Purpose |
 |---------------|------|---------|
 | `POST /api/auth/signup` | `{ firstName, lastName, username, password }` | Create a new (no-access) account — admin only |
-| `GET /api/auth/admin/users` | — | List users with capabilities, library/rating access, and blacklist |
+| `GET /api/auth/admin/users` | `pageNumber` (default 1), `pageSize` (default 25, max 100) | `{ data, pageNumber, pageCount }` sorted by username; each entry includes capabilities, access, and blacklist |
 | `PUT /api/auth/admin/users/{username}/capabilities` | `{ capabilities: int[] }` | Set global capabilities |
 | `PUT /api/auth/admin/users/{username}/password` | `{ newPassword }` | Reset a non-bootstrap account's password and revoke its sessions (`204`) |
 | `PUT /api/auth/admin/users/{username}/access` | `{ allowedLibraries: int[], maxRatingRank: int, allowUnrated: bool }` | Set library scope + rating ceiling |

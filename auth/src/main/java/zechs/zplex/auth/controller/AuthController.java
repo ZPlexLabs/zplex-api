@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -23,6 +25,7 @@ import zechs.zplex.auth.service.TokenService;
 import zechs.zplex.auth.service.UserService;
 import zechs.zplex.auth.utils.PasswordUtil;
 import zechs.zplex.common.model.ErrorResponse;
+import zechs.zplex.common.model.PaginatedResponse;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -199,7 +202,7 @@ public class AuthController {
     }
 
     @GetMapping("/admin/users")
-    @Operation(summary = "List all users with capabilities and access")
+    @Operation(summary = "List a page of users with capabilities and access")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Users listed"),
             @ApiResponse(responseCode = "500", description = "Internal server error",
@@ -209,15 +212,10 @@ public class AuthController {
                     )
             )
     })
-    public ResponseEntity<?> listUsers() {
-        try {
-            return ResponseEntity.ok(userService.listUsers());
-        } catch (Exception e) {
-            LOGGER.log(Level.SEVERE, "Exception during listing users", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(ErrorResponse.of(HttpStatus.INTERNAL_SERVER_ERROR));
-        }
+    public PaginatedResponse<UserSummaryResponse> listUsers(
+            @RequestParam(defaultValue = "1") @Min(1) int pageNumber,
+            @RequestParam(defaultValue = "25") @Min(1) @Max(100) int pageSize) {
+        return userService.listUsers(pageNumber, pageSize);
     }
 
     @PutMapping("/admin/users/{username}/access")

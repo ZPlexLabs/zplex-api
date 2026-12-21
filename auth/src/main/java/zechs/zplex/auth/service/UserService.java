@@ -1,6 +1,7 @@
 package zechs.zplex.auth.service;
 
 
+import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,8 +19,8 @@ import zechs.zplex.common.capability.Capabilities;
 import zechs.zplex.common.capability.Capability;
 import zechs.zplex.common.model.Library;
 import zechs.zplex.common.model.MediaType;
+import zechs.zplex.common.model.PaginatedResponse;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -92,6 +93,7 @@ public class UserService {
     @Transactional
     public void resetPassword(String username, String newPassword) {
         setPassword(lockUser(username), newPassword);
+        logger.log(Level.INFO, "Reset password for user: " + username);
     }
 
     private void setPassword(User user, String newPassword) {
@@ -161,18 +163,37 @@ public class UserService {
         logger.log(Level.INFO, "Deleted user: " + username);
     }
 
-    public List<UserSummaryResponse> listUsers() {
-        List<UserSummaryResponse> summaries = new ArrayList<>();
-        for (User user : userRepository.findAll()) {
-            summaries.add(getProfile(user));
+    @Transactional(readOnly = true)
+    public PaginatedResponse<UserSummaryResponse> listUsers(int pageNumber, int pageSize) {
+        int pageCount = Math.toIntExact(Math.ceilDiv(userRepository.count(), pageSize));
+        if (pageNumber > pageCount) {
+            return new PaginatedResponse<>(List.of(), pageNumber, pageCount);
         }
-        return summaries;
+        var users = userRepository.findByOrderByUsernameAsc(PageRequest.of(pageNumber - 1, pageSize));
+        if (users.isEmpty()) {
+            return new PaginatedResponse<>(List.of(), pageNumber, pageCount);
+        }
+        var usernames = users.stream().map(User::getUsername).toList();
+        var blacklists = userBlacklistRepository.findByIdUsernameInOrderByIdMediaTypeAscIdTmdbIdAsc(usernames)
+                .stream().collect(Collectors.groupingBy(entry -> entry.getId().getUsername(),
+                        Collectors.mapping(UserService::blacklistEntry, Collectors.toList())));
+        var summaries = users.stream()
+                .map(user -> summarize(user, blacklists.getOrDefault(user.getUsername(), List.of())))
+                .toList();
+        return new PaginatedResponse<>(summaries, pageNumber, pageCount);
     }
 
     public UserSummaryResponse getProfile(User user) {
         List<BlacklistEntry> blacklist = userBlacklistRepository.findByIdUsername(user.getUsername()).stream()
-                .map(entry -> new BlacklistEntry(entry.getId().getMediaType(), entry.getId().getTmdbId()))
-                .collect(Collectors.toList());
+                .map(UserService::blacklistEntry).toList();
+        return summarize(user, blacklist);
+    }
+
+    private static BlacklistEntry blacklistEntry(UserBlacklist entry) {
+        return new BlacklistEntry(entry.getId().getMediaType(), entry.getId().getTmdbId());
+    }
+
+    private static UserSummaryResponse summarize(User user, List<BlacklistEntry> blacklist) {
         return new UserSummaryResponse(
                 user.getUsername(), user.getFirstName(), user.getLastName(),
                 user.getCapabilities(), user.getAdult(), user.getAllowedLibraries(),
