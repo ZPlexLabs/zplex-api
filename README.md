@@ -180,9 +180,12 @@ stable results with nulls last. `pageNumber` starts at 1; `pageSize` defaults to
 must be between 1 and 100. `RANDOM` is not supported. Catalog `filterBy` accepts
 `genres(...)`, `studios(...)`, `years(...)` and `parentalRatings(...)`. Rating values
 are case-insensitive and can include spaces, for example `parentalRatings("Not Rated", PG-13)`.
-Malformed syntax, unknown values in accessible libraries, and unsupported `playstate` or
-`status` filters return `400`. Apply the matching `zplex-sync` catalog migration
-`002_catalog_count_and_sort.sql` before deploying this API version.
+Use `q` (up to 120 characters) for a case-insensitive literal title match. Use
+`playstate(played|unplayed|any)` for movies or shows and
+`status(continuing|ended|any)` for shows only. A show is played when all of its
+regular episodes with files have been played and at least one exists. Unclassified
+show statuses match neither `continuing` nor `ended`. Access, search and filter
+restrictions apply to both page counts and results. Invalid filters return `400`.
 
 ## 📦 Requirements
 
@@ -240,7 +243,8 @@ Hibernate reads and writes timestamps in UTC; API instants are emitted in UTC.`
 
 Before deployment, run the **Migrate shared database** workflow in
 [zplex-sync](https://github.com/ZPlexLabs/zplex-sync) using the matching API ref.
-It applies catalog migrations followed by API-owned migrations. Hibernate validates the result
+It applies the catalog baseline, the API-owned migrations, and then the catalog
+search/status/playstate migration (`catalog:003`). Hibernate validates the result
 at startup instead of modifying the database. Apply `002_auth_sessions.sql` before upgrading
 to the PostgreSQL session model. Tokens issued by older versions do not carry a session ID;
 users must sign in again. Apply `003_watch_state_ownership.sql` before the watch-state release.

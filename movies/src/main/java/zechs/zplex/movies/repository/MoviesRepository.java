@@ -18,6 +18,7 @@ import zechs.zplex.movies.model.mapper.MovieDetailsMapper;
 
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 @Repository
@@ -52,12 +53,14 @@ public class MoviesRepository extends MediaRepository {
         }, new LatestMovieMapper());
     }
 
-    public List<MediaListItem> getMovies(Filter filter, SortBy sort, OrderBy order, Integer pageNumber, Integer pageSize, boolean includeNull, UserAccess access) {
-        return getMedia(filter, sort, order, pageNumber, pageSize, includeNull, access);
+    public List<MediaListItem> getMovies(Filter filter, SortBy sort, OrderBy order, int pageNumber, int pageSize,
+                                         boolean includeNull, UserAccess access, UUID accountId, String query) {
+        return getMedia(filter, sort, order, pageNumber, pageSize, includeNull, access, accountId, query);
     }
 
-    public Integer countMovies(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
-        return countMedia(filter, sort, includeNull, access);
+    public Integer countMovies(Filter filter, SortBy sort, boolean includeNull, UserAccess access,
+                               UUID accountId, String query) {
+        return countMedia(filter, sort, includeNull, access, accountId, query);
     }
 
     public MovieDetails getMovieById(Integer tmdbId) {

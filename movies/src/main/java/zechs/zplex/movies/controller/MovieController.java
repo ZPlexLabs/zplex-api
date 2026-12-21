@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -27,6 +28,7 @@ import zechs.zplex.common.model.PaginatedResponse;
 import zechs.zplex.common.model.UserAccess;
 import zechs.zplex.config.service.ParentalRatingNormalizer;
 import zechs.zplex.filter_parser.FilterExtractor;
+import zechs.zplex.filter_parser.exception.InvalidFilterException;
 import zechs.zplex.filter_parser.model.Filter;
 import zechs.zplex.media.model.MediaListItem;
 import zechs.zplex.media.model.query_filters.OrderBy;
@@ -119,18 +121,23 @@ public class MovieController {
             @RequestParam(required = false) Optional<SortBy> sortBy,
             @RequestParam(required = false) Optional<OrderBy> orderBy,
             @RequestParam(required = false) Optional<String> filterBy,
+            @RequestParam(required = false) @Size(max = 120) String q,
             @RequestParam(defaultValue = "1") @Min(1) int pageNumber,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int pageSize,
             @RequestParam(required = false, defaultValue = "true") Boolean includeNull,
             @AuthenticationPrincipal User user
     ) {
         Filter filters = FilterExtractor.parseCatalogFilters(filterBy.orElse(""));
+        if (filters.getStatus() != null) {
+            throw new InvalidFilterException("Status can only filter shows.");
+        }
         UserAccess access = userAccessService.getAccess(user);
         if (!access.isLibraryAllowed(Library.MOVIES.getId())) {
             return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
         }
         SortBy sort = sortBy.orElse(SortBy.TITLE);
-        int pageCount = Math.ceilDiv(moviesRepository.countMovies(filters, sort, includeNull, access), pageSize);
+        int pageCount = Math.ceilDiv(
+                moviesRepository.countMovies(filters, sort, includeNull, access, user.getAccountId(), q), pageSize);
         if (pageCount == 0) {
             return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
         }
@@ -139,7 +146,7 @@ public class MovieController {
                     String.format("Requested page %d exceeds total pages %d", pageNumber, pageCount)));
         }
         List<MediaListItem> movies = moviesRepository.getMovies(filters, sort, orderBy.orElse(OrderBy.ASC),
-                pageNumber, pageSize, includeNull, access);
+                pageNumber, pageSize, includeNull, access, user.getAccountId(), q);
         return ResponseEntity.ok(new PaginatedResponse<>(movies, pageNumber, pageCount));
     }
 

@@ -104,8 +104,8 @@ public class FilterExtractor {
 
         @Override
         public void exitPlaystate(FiltersParser.PlaystateContext ctx) {
-            if (strict) {
-                throw new InvalidFilterException("Playstate is not supported on catalog lists yet.");
+            if (strict && ctx.ANY() == null && ctx.PLAYED() == null && ctx.UNPLAYED() == null) {
+                throw new InvalidFilterException("Playstate requires any, played, or unplayed.");
             }
             if (ctx.ANY() != null) {
                 result.setPlaystate(Playstate.ANY);
@@ -158,8 +158,8 @@ public class FilterExtractor {
 
         @Override
         public void exitStatus(FiltersParser.StatusContext ctx) {
-            if (strict) {
-                throw new InvalidFilterException("Show status is not supported on catalog lists yet.");
+            if (strict && ctx.ANY() == null && ctx.CONTINUING() == null && ctx.ENDED() == null) {
+                throw new InvalidFilterException("Show status requires any, continuing, or ended.");
             }
             if (ctx.ANY() != null) {
                 result.setStatus(Status.ANY);

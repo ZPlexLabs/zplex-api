@@ -7,6 +7,8 @@ import zechs.zplex.config.model.FilterConfig;
 import zechs.zplex.config.service.FilterConfigService;
 import zechs.zplex.config.service.ParentalRatingNormalizer;
 import zechs.zplex.filter_parser.model.Filter;
+import zechs.zplex.filter_parser.model.enums.Playstate;
+import zechs.zplex.filter_parser.model.enums.Status;
 import zechs.zplex.filter_parser.utils.FilterSanitizer;
 import zechs.zplex.filter_parser.utils.FilterValidator;
 import zechs.zplex.media.model.MediaListItem;
@@ -21,6 +23,7 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -44,7 +47,8 @@ public abstract class MediaRepository {
     protected abstract String getTableName();
 
     public List<MediaListItem> getMedia(Filter filter, SortBy sort, OrderBy order,
-                                        Integer pageNumber, Integer pageSize, boolean includeNull, UserAccess access) {
+                                        int pageNumber, int pageSize, boolean includeNull, UserAccess access,
+                                        UUID accountId, String query) {
         FilterConfig filterConfig = filterConfigService.getFilterConfig(mediaType);
         FilterValidator.validateFilters(filter, filterConfig);
         FilterSanitizer.removeDuplicates(filter);
@@ -53,15 +57,16 @@ public abstract class MediaRepository {
         LOGGER.log(Level.INFO, "Fetching media: filter={0}, sort={1}, order={2}, pageNumber={3}, pageSize={4}, includeNull={5}",
                 new Object[]{filter, sort, order, pageNumber, pageSize, includeNull});
 
-        String sql = "SELECT * FROM search_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        String sql = "SELECT * FROM search_catalog_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         return jdbcTemplate.query(connection ->
                         prepareMediaStatement(connection, sql, filter, sort, order, includeNull,
-                                pageNumber, pageSize, access, ratings),
+                                pageNumber, pageSize, access, ratings, accountId, query),
                 new MediaListItemMapper());
     }
 
-    public Integer countMedia(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
+    public Integer countMedia(Filter filter, SortBy sort, boolean includeNull, UserAccess access,
+                              UUID accountId, String query) {
         FilterConfig filterConfig = filterConfigService.getFilterConfig(mediaType);
         FilterValidator.validateFilters(filter, filterConfig);
         FilterSanitizer.removeDuplicates(filter);
@@ -69,10 +74,11 @@ public abstract class MediaRepository {
 
         LOGGER.log(Level.INFO, "Counting media: filter={0}, includeNull={1}", new Object[]{filter, includeNull});
 
-        String sql = "SELECT count_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS total";
+        String sql = "SELECT count_catalog_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS total";
 
         List<Integer> results = jdbcTemplate.query(connection ->
-                        prepareMediaStatement(connection, sql, filter, sort, null, includeNull, null, null, access, ratings),
+                        prepareMediaStatement(connection, sql, filter, sort, null, includeNull, null, null,
+                                access, ratings, accountId, query),
                 (rs, rowNum) -> rs.getInt("total"));
 
         return results.isEmpty() ? 0 : results.getFirst();
@@ -81,7 +87,7 @@ public abstract class MediaRepository {
     private PreparedStatement prepareMediaStatement(Connection connection, String sql, Filter filter,
                                                     SortBy sort, OrderBy order, boolean includeNull,
                                                     Integer pageNumber, Integer pageSize, UserAccess access,
-                                                    RatingParameters ratings) throws SQLException {
+                                                    RatingParameters ratings, UUID accountId, String query) throws SQLException {
         PreparedStatement ps = connection.prepareStatement(sql);
         int paramIndex = 1;
 
@@ -105,19 +111,26 @@ public abstract class MediaRepository {
             ps.setInt(paramIndex++, pageSize);
         }
 
-        setAccessParams(ps, paramIndex, connection, access, ratings);
+        paramIndex = setAccessParams(ps, paramIndex, connection, access, ratings);
+        ps.setString(paramIndex++, query == null || query.isBlank() ? null : query.strip());
+        Status status = filter.getStatus();
+        ps.setString(paramIndex++, status == null || status == Status.ANY ? null : status.name().toLowerCase(Locale.ROOT));
+        Playstate playstate = filter.getPlaystate();
+        ps.setString(paramIndex++, playstate == null || playstate == Playstate.ANY ? null : playstate.name().toLowerCase(Locale.ROOT));
+        ps.setObject(paramIndex, accountId);
 
         return ps;
     }
 
     // Binds the four trailing access params: allowed ratings (NULL = no ceiling), allowUnrated, unrated ratings, blacklist ids.
-    private void setAccessParams(PreparedStatement ps, int index, Connection connection, UserAccess access,
-                                 RatingParameters ratings) throws SQLException {
+    private int setAccessParams(PreparedStatement ps, int index, Connection connection, UserAccess access,
+                                RatingParameters ratings) throws SQLException {
         setArrayExact(ps, index++, connection, ratings.allowed(), "TEXT");
         ps.setBoolean(index++, access.isAllowUnrated());
         setArrayExact(ps, index++, connection, ratings.unrated(), "TEXT");
         Set<Integer> blacklist = access.getBlacklistedTmdbIds(mediaType);
         setArrayExact(ps, index++, connection, blacklist.toArray(new Integer[0]), "INTEGER");
+        return index;
     }
 
     // Access WHERE fragment for inline queries (7 placeholders): keeps rows within the rating ceiling (or unrated when allowed) and not blacklisted.

@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -122,6 +123,7 @@ public class TvShowsController {
             @RequestParam(required = false) Optional<SortBy> sortBy,
             @RequestParam(required = false) Optional<OrderBy> orderBy,
             @RequestParam(required = false) Optional<String> filterBy,
+            @RequestParam(required = false) @Size(max = 120) String q,
             @RequestParam(defaultValue = "1") @Min(1) int pageNumber,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int pageSize,
             @RequestParam(required = false, defaultValue = "true") Boolean includeNull,
@@ -133,7 +135,8 @@ public class TvShowsController {
             return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
         }
         SortBy sort = sortBy.orElse(SortBy.TITLE);
-        int pageCount = Math.ceilDiv(tvShowsRepository.countShows(filters, sort, includeNull, access), pageSize);
+        int pageCount = Math.ceilDiv(
+                tvShowsRepository.countShows(filters, sort, includeNull, access, user.getAccountId(), q), pageSize);
         if (pageCount == 0) {
             return ResponseEntity.ok(new PaginatedResponse<>(List.of(), pageNumber, 0));
         }
@@ -142,7 +145,7 @@ public class TvShowsController {
                     String.format("Requested page %d exceeds total pages %d", pageNumber, pageCount)));
         }
         List<MediaListItem> shows = tvShowsRepository.getShows(filters, sort, orderBy.orElse(OrderBy.ASC),
-                pageNumber, pageSize, includeNull, access);
+                pageNumber, pageSize, includeNull, access, user.getAccountId(), q);
         return ResponseEntity.ok(new PaginatedResponse<>(shows, pageNumber, pageCount));
     }
 

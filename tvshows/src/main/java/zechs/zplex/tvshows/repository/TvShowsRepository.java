@@ -22,6 +22,7 @@ import zechs.zplex.tvshows.model.mapper.TvShowDetailsMapper;
 
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.UUID;
 import java.util.logging.Logger;
 
 @Repository
@@ -72,12 +73,14 @@ public class TvShowsRepository extends MediaRepository {
         }, new LatestTvShowMapper());
     }
 
-    public List<MediaListItem> getShows(Filter filter, SortBy sort, OrderBy order, Integer pageNumber, Integer pageSize, boolean includeNull, UserAccess access) {
-        return getMedia(filter, sort, order, pageNumber, pageSize, includeNull, access);
+    public List<MediaListItem> getShows(Filter filter, SortBy sort, OrderBy order, int pageNumber, int pageSize,
+                                        boolean includeNull, UserAccess access, UUID accountId, String query) {
+        return getMedia(filter, sort, order, pageNumber, pageSize, includeNull, access, accountId, query);
     }
 
-    public Integer countShows(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
-        return countMedia(filter, sort, includeNull, access);
+    public Integer countShows(Filter filter, SortBy sort, boolean includeNull, UserAccess access,
+                              UUID accountId, String query) {
+        return countMedia(filter, sort, includeNull, access, accountId, query);
     }
 
     public TvShowDetails getShowById(Integer tmdbId) {
