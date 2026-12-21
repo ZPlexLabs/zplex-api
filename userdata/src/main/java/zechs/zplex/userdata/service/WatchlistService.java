@@ -5,11 +5,9 @@ import org.springframework.transaction.annotation.Transactional;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.common.model.MediaType;
 import zechs.zplex.userdata.model.WatchlistItem;
-import zechs.zplex.userdata.model.api.WatchlistItemResponse;
 import zechs.zplex.userdata.repository.WatchlistItemRepository;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -46,9 +44,4 @@ public class WatchlistService {
         watchlistItemRepository.deleteByUsernameAndTmdbIdAndMediaType(owner.forWrite(accountId).getUsername(), tmdbId, mediaType);
     }
 
-    public List<WatchlistItemResponse> list(UUID accountId) {
-        return watchlistItemRepository.findByUsernameOrderByAddedAtDesc(owner.forRead(accountId)).stream()
-                .map(WatchlistItemResponse::from)
-                .toList();
-    }
 }

@@ -6,12 +6,10 @@ import zechs.zplex.auth.model.User;
 import zechs.zplex.common.model.MediaType;
 import zechs.zplex.userdata.model.Played;
 import zechs.zplex.userdata.model.api.PlayedRequest;
-import zechs.zplex.userdata.model.api.PlayedResponse;
 import zechs.zplex.userdata.repository.PlayedRepository;
 import zechs.zplex.userdata.repository.WatchProgressRepository;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -63,9 +61,4 @@ public class PlayedService {
                 owner.forWrite(accountId).getUsername(), tmdbId, mediaType, seasonNumber, episodeNumber);
     }
 
-    public List<PlayedResponse> list(UUID accountId) {
-        return playedRepository.findByUsernameOrderByPlayedAtDesc(owner.forRead(accountId)).stream()
-                .map(PlayedResponse::from)
-                .toList();
-    }
 }

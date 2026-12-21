@@ -10,15 +10,17 @@ public record PlaylistDetailResponse(
         String name,
         Instant createdAt,
         Instant updatedAt,
-        List<PlaylistItemResponse> items
+        List<PlaylistItemResponse> items,
+        String nextCursor
 ) {
-    public static PlaylistDetailResponse from(Playlist playlist, List<PlaylistItemResponse> items) {
+    public static PlaylistDetailResponse from(Playlist playlist, CursorPage<PlaylistItemResponse> items) {
         return new PlaylistDetailResponse(
                 playlist.getId(),
                 playlist.getName(),
                 playlist.getCreatedAt(),
                 playlist.getUpdatedAt(),
-                items
+                items.data(),
+                items.nextCursor()
         );
     }
 }

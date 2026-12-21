@@ -6,12 +6,10 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.userdata.model.WatchProgress;
-import zechs.zplex.userdata.model.api.ContinueWatchingItem;
 import zechs.zplex.userdata.model.api.ProgressUpdateRequest;
 import zechs.zplex.userdata.repository.WatchProgressRepository;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -60,18 +58,6 @@ public class WatchProgressService {
         if (completed) {
             playedService.recordPlayed(username, request.mediaType(), request.tmdbId(), season, episode);
         }
-    }
-
-    public List<ContinueWatchingItem> getContinueWatching(UUID accountId) {
-        return watchProgressRepository.findByUsernameAndResumeVisibleTrueOrderByUpdatedAtDesc(owner.forRead(accountId)).stream()
-                .map(ContinueWatchingItem::from)
-                .toList();
-    }
-
-    public List<ContinueWatchingItem> getHistory(UUID accountId) {
-        return watchProgressRepository.findByUsernameOrderByUpdatedAtDesc(owner.forRead(accountId)).stream()
-                .map(ContinueWatchingItem::from)
-                .toList();
     }
 
     public boolean dismiss(UUID accountId, Long id) {

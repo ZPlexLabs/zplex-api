@@ -21,8 +21,8 @@ class WatchStateOwner {
         return users.lockByAccountId(accountId).orElseThrow(WatchStateOwner::accountGone);
     }
 
-    String forRead(UUID accountId) {
-        return users.shareLockByAccountId(accountId).map(User::getUsername).orElseThrow(WatchStateOwner::accountGone);
+    User forRead(UUID accountId) {
+        return users.shareLockByAccountId(accountId).orElseThrow(WatchStateOwner::accountGone);
     }
 
     private static ResponseStatusException accountGone() {

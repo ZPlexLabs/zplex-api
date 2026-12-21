@@ -1,12 +1,13 @@
 package zechs.zplex.userdata.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,12 +24,14 @@ import org.springframework.web.bind.annotation.RestController;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.common.model.ErrorResponse;
 import zechs.zplex.userdata.model.api.ContinueWatchingItem;
+import zechs.zplex.userdata.model.api.CursorPage;
 import zechs.zplex.userdata.model.api.PlayedRequest;
 import zechs.zplex.userdata.model.api.PlayedResponse;
 import zechs.zplex.userdata.model.api.ProgressUpdateRequest;
 import zechs.zplex.userdata.model.api.WatchlistItemResponse;
 import zechs.zplex.userdata.model.api.WatchlistRequest;
 import zechs.zplex.userdata.service.PlayedService;
+import zechs.zplex.userdata.service.UserDataReadService;
 import zechs.zplex.userdata.service.WatchProgressService;
 import zechs.zplex.userdata.service.WatchlistService;
 
@@ -39,13 +42,15 @@ public class MeController {
     private final WatchProgressService watchProgressService;
     private final WatchlistService watchlistService;
     private final PlayedService playedService;
+    private final UserDataReadService reads;
 
     public MeController(WatchProgressService watchProgressService,
                        WatchlistService watchlistService,
-                       PlayedService playedService) {
+                       PlayedService playedService, UserDataReadService reads) {
         this.watchProgressService = watchProgressService;
         this.watchlistService = watchlistService;
         this.playedService = playedService;
+        this.reads = reads;
     }
 
     @PutMapping("/progress")
@@ -68,42 +73,18 @@ public class MeController {
 
     @GetMapping("/continue-watching")
     @Operation(summary = "List in-progress titles for the authenticated user")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "In-progress titles",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = ContinueWatchingItem.class))
-                    )
-            ),
-            @ApiResponse(responseCode = "500", description = "Internal server error",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            )
-    })
-    public ResponseEntity<?> continueWatching(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(watchProgressService.getContinueWatching(user.getAccountId()));
+    public CursorPage<ContinueWatchingItem> continueWatching(
+            @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.progress(user.getAccountId(), true, limit, cursor);
     }
 
     @GetMapping("/history")
-    @Operation(summary = "List the authenticated user's full watch history")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Watch history",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = ContinueWatchingItem.class))
-                    )
-            ),
-            @ApiResponse(responseCode = "500", description = "Internal server error",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            )
-    })
-    public ResponseEntity<?> history(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(watchProgressService.getHistory(user.getAccountId()));
+    @Operation(summary = "Get a page of the authenticated user's watch history")
+    public CursorPage<ContinueWatchingItem> history(
+            @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.progress(user.getAccountId(), false, limit, cursor);
     }
 
     @DeleteMapping("/continue-watching/{id}")
@@ -127,22 +108,10 @@ public class MeController {
 
     @GetMapping("/watchlist")
     @Operation(summary = "List the authenticated user's watchlist")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Watchlist items",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = WatchlistItemResponse.class))
-                    )
-            ),
-            @ApiResponse(responseCode = "500", description = "Internal server error",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            )
-    })
-    public ResponseEntity<?> watchlist(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(watchlistService.list(user.getAccountId()));
+    public CursorPage<WatchlistItemResponse> watchlist(
+            @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.watchlist(user.getAccountId(), limit, cursor);
     }
 
     @PostMapping("/watchlist")
@@ -183,22 +152,10 @@ public class MeController {
 
     @GetMapping("/played")
     @Operation(summary = "List titles the authenticated user has marked as played")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Played items",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = PlayedResponse.class))
-                    )
-            ),
-            @ApiResponse(responseCode = "500", description = "Internal server error",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            )
-    })
-    public ResponseEntity<?> played(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(playedService.list(user.getAccountId()));
+    public CursorPage<PlayedResponse> played(
+            @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.played(user.getAccountId(), limit, cursor);
     }
 
     @PostMapping("/played")

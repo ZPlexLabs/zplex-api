@@ -7,8 +7,6 @@ import org.springframework.web.server.ResponseStatusException;
 import zechs.zplex.common.model.MediaType;
 import zechs.zplex.userdata.model.Playlist;
 import zechs.zplex.userdata.model.PlaylistItem;
-import zechs.zplex.userdata.model.api.PlaylistDetailResponse;
-import zechs.zplex.userdata.model.api.PlaylistItemResponse;
 import zechs.zplex.userdata.model.api.PlaylistResponse;
 import zechs.zplex.userdata.repository.PlaylistItemRepository;
 import zechs.zplex.userdata.repository.PlaylistRepository;
@@ -28,12 +26,15 @@ public class PlaylistService {
     private final PlaylistRepository playlistRepository;
     private final PlaylistItemRepository playlistItemRepository;
     private final WatchStateOwner owner;
+    private final UserDataReadService reads;
 
     public PlaylistService(PlaylistRepository playlistRepository,
-                           PlaylistItemRepository playlistItemRepository, WatchStateOwner owner) {
+                           PlaylistItemRepository playlistItemRepository, WatchStateOwner owner,
+                           UserDataReadService reads) {
         this.playlistRepository = playlistRepository;
         this.playlistItemRepository = playlistItemRepository;
         this.owner = owner;
+        this.reads = reads;
     }
 
     public PlaylistResponse create(UUID accountId, String name) {
@@ -44,17 +45,6 @@ public class PlaylistService {
         playlist.setCreatedAt(now);
         playlist.setUpdatedAt(now);
         return PlaylistResponse.from(playlistRepository.save(playlist));
-    }
-
-    public List<PlaylistResponse> list(UUID accountId) {
-        return playlistRepository.findByUsernameOrderByUpdatedAtDesc(owner.forRead(accountId)).stream()
-                .map(PlaylistResponse::from)
-                .toList();
-    }
-
-    public Optional<PlaylistDetailResponse> get(UUID accountId, Long playlistId) {
-        return playlistRepository.findByIdAndUsername(playlistId, owner.forRead(accountId))
-                .map(playlist -> PlaylistDetailResponse.from(playlist, itemsOf(playlistId)));
     }
 
     public boolean rename(UUID accountId, Long playlistId, String name) {
@@ -112,17 +102,22 @@ public class PlaylistService {
     }
 
     public boolean reorder(UUID accountId, Long playlistId, List<Long> itemIds) {
-        Optional<Playlist> found = lockPlaylist(accountId, playlistId);
+        var user = owner.forWrite(accountId);
+        Optional<Playlist> found = playlistRepository.findByIdAndUsername(playlistId, user.getUsername());
         if (found.isEmpty()) {
             return false;
         }
-        Map<Long, PlaylistItem> byId = playlistItemRepository.findByPlaylistIdOrderByPositionAsc(playlistId).stream()
+        var visible = reads.visiblePlaylistItems(user, playlistId);
+        var items = playlistItemRepository.findByPlaylistIdOrderByPositionAsc(playlistId).stream()
+                .filter(item -> visible.contains(item.getId())).toList();
+        Map<Long, PlaylistItem> byId = items.stream()
                 .collect(java.util.stream.Collectors.toMap(PlaylistItem::getId, Function.identity()));
         if (itemIds.size() != byId.size() || !new HashSet<>(itemIds).equals(byId.keySet())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "List each playlist item exactly once.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "List each visible playlist item exactly once.");
         }
+        var positions = items.stream().map(PlaylistItem::getPosition).toList();
         for (int position = 0; position < itemIds.size(); position++) {
-            byId.get(itemIds.get(position)).setPosition(position);
+            byId.get(itemIds.get(position)).setPosition(positions.get(position));
         }
         touch(found.get());
         return true;
@@ -130,12 +125,6 @@ public class PlaylistService {
 
     private Optional<Playlist> lockPlaylist(UUID accountId, Long playlistId) {
         return playlistRepository.findByIdAndUsername(playlistId, owner.forWrite(accountId).getUsername());
-    }
-
-    private List<PlaylistItemResponse> itemsOf(Long playlistId) {
-        return playlistItemRepository.findByPlaylistIdOrderByPositionAsc(playlistId).stream()
-                .map(PlaylistItemResponse::from)
-                .toList();
     }
 
     private void touch(Playlist playlist) {

@@ -1,12 +1,13 @@
 package zechs.zplex.userdata.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -18,44 +19,37 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import zechs.zplex.auth.model.User;
 import zechs.zplex.common.model.ErrorResponse;
+import zechs.zplex.userdata.model.api.CursorPage;
 import zechs.zplex.userdata.model.api.PlaylistDetailResponse;
 import zechs.zplex.userdata.model.api.PlaylistItemRequest;
 import zechs.zplex.userdata.model.api.PlaylistNameRequest;
 import zechs.zplex.userdata.model.api.PlaylistReorderRequest;
 import zechs.zplex.userdata.model.api.PlaylistResponse;
 import zechs.zplex.userdata.service.PlaylistService;
+import zechs.zplex.userdata.service.UserDataReadService;
 
 @RestController
 @RequestMapping("/api/me/playlists")
 public class PlaylistController {
 
     private final PlaylistService playlistService;
+    private final UserDataReadService reads;
 
-    public PlaylistController(PlaylistService playlistService) {
+    public PlaylistController(PlaylistService playlistService, UserDataReadService reads) {
         this.playlistService = playlistService;
+        this.reads = reads;
     }
 
     @GetMapping
     @Operation(summary = "List the authenticated user's playlists")
-    @ApiResponses(value = {
-            @ApiResponse(responseCode = "200", description = "Playlists",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            array = @ArraySchema(schema = @Schema(implementation = PlaylistResponse.class))
-                    )
-            ),
-            @ApiResponse(responseCode = "500", description = "Internal server error",
-                    content = @Content(
-                            mediaType = MediaType.APPLICATION_JSON_VALUE,
-                            schema = @Schema(implementation = ErrorResponse.class)
-                    )
-            )
-    })
-    public ResponseEntity<?> list(@AuthenticationPrincipal User user) {
-        return ResponseEntity.ok(playlistService.list(user.getAccountId()));
+    public CursorPage<PlaylistResponse> list(
+            @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+            @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.playlists(user.getAccountId(), limit, cursor);
     }
 
     @PostMapping
@@ -99,8 +93,9 @@ public class PlaylistController {
             )
     })
     public ResponseEntity<?> get(@PathVariable Long playlistId,
-                                 @AuthenticationPrincipal User user) {
-        return playlistService.get(user.getAccountId(), playlistId)
+                                 @RequestParam(defaultValue = CursorPage.DEFAULT_LIMIT) @Min(1) @Max(CursorPage.MAX_LIMIT) int limit,
+                                 @RequestParam(required = false) String cursor, @AuthenticationPrincipal User user) {
+        return reads.playlist(user.getAccountId(), playlistId, limit, cursor)
                 .<ResponseEntity<?>>map(ResponseEntity::ok)
                 .orElseGet(() -> toStatus(false));
     }
