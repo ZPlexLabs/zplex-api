@@ -5,7 +5,7 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
 
-// Resolved per-user effective access (cached); source of truth for catalog + stream authorization.
+// Effective library, rating, and blacklist rules for the current account.
 public class UserAccess {
 
     private final int[] allowedLibraries;

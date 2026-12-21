@@ -43,9 +43,10 @@ public class MoviesRepository extends MediaRepository {
                 "WHERE " + accessPredicateSql("m") + " " +
                 "ORDER BY f.modified_time DESC LIMIT ?";
         LOGGER.info("Fetching " + count + " latest movies from database...");
+        RatingParameters ratings = ratingParameters(access);
         return jdbcTemplate.query(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql);
-            int index = bindAccessPredicate(ps, 1, connection, access);
+            int index = bindAccessPredicate(ps, 1, connection, access, ratings);
             ps.setInt(index, count);
             return ps;
         }, new LatestMovieMapper());

@@ -17,7 +17,8 @@ It provides authentication, user management, and integrations with external serv
 - Per-user access control (libraries, rating ceiling, per-title blacklist)
 - Server-side watch state (`watch_progress`, `watchlist`, `played`, `playlist`), keyed by username
 - PostgreSQL persistence
-- Redis caching
+- Valkey-backed suggestions and login rate limits via Spring Data Redis/Lettuce
+- Catalog filter values read from PostgreSQL, with at most one minute of on-demand caching
 - Configurable via environment variables
 
 ---
@@ -78,7 +79,14 @@ Server responses do not include exception messages or SQL diagnostics.
 
 CORS is denied by default. Cross-origin browser clients must be allow-listed via
 `zplex.cors.allowed-origins` (comma-separated, e.g. `ZPLEX_CORS_ALLOWED_ORIGINS=https://app.example.com`);
-native clients are unaffected.
+list complete origins, including the port when non-default. Spring Security owns this
+allow-list for all routes. Native clients are unaffected.
+
+The API reads filter options from the synced PostgreSQL catalog, not RedisJSON.
+Each API instance caches one snapshot per library for up to one minute and refreshes
+it on demand. No restart, polling job, or per-account authorization cache is required.
+Valkey stores suggestion results (24-hour TTL) and login rate-limit counters, not account
+access decisions.
 
 ### Sessions and password changes
 
@@ -194,8 +202,6 @@ The list below reflects what the runtime currently requires.
 | `ZPLEX_DATABASE_PASSWORD` | Database password. | `mypassword` |
 | `REDIS_HOST` | Redis/Valkey hostname. | `redis` |
 | `REDIS_PORT` | Redis/Valkey port. | `6379` |
-| `REDIS_USERNAME` | Redis/Valkey username. | `default` |
-| `REDIS_PASSWORD` | Redis/Valkey password. | `mypassword` |
 
 ### ⚙️ Optional environment variables
 
@@ -204,18 +210,25 @@ The list below reflects what the runtime currently requires.
 | `ZPLEX_STREAM_HOST` | Public HTTPS origin of deployed `zplex-stream`, required for grant issuance. | No grants (`503`) |
 | `ZPLEX_CORS_ALLOWED_ORIGINS` | Comma-separated browser origins for CORS allow-list. | Deny all browser origins |
 | `ZPLEX_API_DOCS_ENABLED` | Enable Swagger UI and OpenAPI endpoints. When enabled they are public. | `false` |
+| `ZPLEX_DATABASE_SSL_MODE` | PostgreSQL JDBC `sslmode`. Use `disable` only for isolated local development. | `require` |
+| `ZPLEX_REDIS_TLS_ENABLED` | Whether the Lettuce connection uses TLS. Use `false` only locally. | `true` |
+| `REDIS_USERNAME` / `REDIS_PASSWORD` | Valkey authentication; set both for Aiven. | Unset locally |
+| `ZPLEX_SHOW_SQL` | Enable Hibernate SQL logging for local diagnosis. | `false` |
 
 **Spring Boot Properties (auto-configured in `application.properties`):**
 
 ```properties
-spring.datasource.url=jdbc:${ZPLEX_DATABASE_URL}?sslmode=require
+spring.datasource.url=jdbc:${ZPLEX_DATABASE_URL}?sslmode=${ZPLEX_DATABASE_SSL_MODE:require}
 spring.datasource.username=${ZPLEX_DATABASE_USERNAME}
 spring.datasource.password=${ZPLEX_DATABASE_PASSWORD}
 spring.jpa.hibernate.ddl-auto=validate
-spring.jpa.show-sql=true
-spring.jpa.properties.hibernate.format_sql=true
-spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
+spring.jpa.show-sql=${ZPLEX_SHOW_SQL:false}
+spring.jpa.properties.hibernate.jdbc.time_zone=UTC
 ````
+
+For an isolated local database and Valkey, set `ZPLEX_DATABASE_SSL_MODE=disable` and
+`ZPLEX_REDIS_TLS_ENABLED=false` before starting the API. Keep TLS enabled on Render/Aiven.
+Hibernate reads and writes timestamps in UTC; API instants are emitted in UTC.`
 
 Before deployment, run the **Migrate shared database** workflow in
 [zplex-sync](https://github.com/ZPlexLabs/zplex-sync) using the matching API ref.

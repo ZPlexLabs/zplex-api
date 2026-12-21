@@ -1,116 +1,60 @@
 package zechs.zplex.config.service;
 
-import com.google.gson.internal.LinkedTreeMap;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
-import redis.clients.jedis.JedisPooled;
 import zechs.zplex.common.model.MediaType;
-import zechs.zplex.common.utils.SimpleCache;
 import zechs.zplex.config.model.FilterConfig;
 import zechs.zplex.config.model.IdNamePair;
 
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.HashSet;
+import java.time.Duration;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.TimeUnit;
-import java.util.logging.Logger;
-import java.util.stream.Collectors;
+import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class FilterConfigService {
+    private static final long TTL_NANOS = Duration.ofMinutes(1).toNanos();
+    private final ConcurrentHashMap<MediaType, Snapshot> snapshots = new ConcurrentHashMap<>();
+    private final JdbcClient jdbc;
 
-    private static final Logger LOGGER = Logger.getLogger(FilterConfigService.class.getName());
-
-    private static final String FILTER_CONFIG_CACHE_KEY = "filterConfig";
-    private final SimpleCache<String, FilterConfig> localCache;
-    private final static int LOCAL_CACHE_TTL_IN_HOURS = 24;
-    private final JedisPooled redis;
-
-    public FilterConfigService(JedisPooled redis) {
-        this.redis = redis;
-        this.localCache = new SimpleCache<>();
+    public FilterConfigService(JdbcClient jdbc) {
+        this.jdbc = jdbc;
     }
 
     public FilterConfig getFilterConfig(MediaType type) {
-        String cacheKey = FILTER_CONFIG_CACHE_KEY + "_" + type.name();
-
-        FilterConfig cachedConfig = localCache.get(cacheKey);
-        if (cachedConfig != null) {
-            LOGGER.info("Cache hit for key: " + cacheKey);
-            return cachedConfig;
-        }
-
-        FilterConfig filterConfig = new FilterConfig();
-        switch (type) {
-            case SHOW -> {
-                filterConfig.setType("show");
-                filterConfig.setGenres(getIdNameList("commonShowGenres"));
-                filterConfig.setStudios(getIdNameList("commonShowStudios"));
-                filterConfig.setYears(mapToInt(getStringList("commonShowYears")));
-                filterConfig.setParentalRatings(getStringList("commonShowParentalRatings"));
-            }
-            case MOVIE -> {
-                filterConfig.setType("movie");
-                filterConfig.setGenres(getIdNameList("commonMovieGenres"));
-                filterConfig.setStudios(getIdNameList("commonMovieStudios"));
-                filterConfig.setYears(mapToInt(getStringList("commonMovieYears")));
-                filterConfig.setParentalRatings(getStringList("commonMovieParentalRatings"));
-            }
-            default -> {
-                String msg = "Unexpected MediaType: " + type;
-                LOGGER.severe(msg);
-                throw new IllegalStateException(msg);
-            }
-        }
-
-        localCache.put(cacheKey, filterConfig, LOCAL_CACHE_TTL_IN_HOURS, TimeUnit.HOURS);
-        LOGGER.info(String.format("Filter config cached locally with key: %s for %d hours", cacheKey, LOCAL_CACHE_TTL_IN_HOURS));
-        return filterConfig;
+        return snapshots.compute(type, (key, previous) ->
+                previous != null && System.nanoTime() - previous.loadedAt() < TTL_NANOS
+                        ? previous : new Snapshot(load(key), System.nanoTime())).config();
     }
 
-    private List<IdNamePair> getIdNameList(String key) {
-        Object json = redis.jsonGet(key);
-        if (json == null) {
-            LOGGER.warning("No data found in Redis for key: " + key);
-            return List.of();
-        }
-
-        @SuppressWarnings("unchecked")
-        ArrayList<LinkedTreeMap<String, Object>> jsonData = (ArrayList<LinkedTreeMap<String, Object>>) json;
-
-        List<IdNamePair> result = jsonData.stream()
-                .map(element -> {
-                    int id = ((Number) element.get("id")).intValue();
-                    String name = (String) element.get("name");
-                    return new IdNamePair(id, name);
-                })
-                .sorted(Comparator.comparing(IdNamePair::getName))
-                .collect(Collectors.toList());
-
-        LOGGER.info("Fetched " + result.size() + " ID-Name pairs for key: " + key);
-        return result;
+    private FilterConfig load(MediaType type) {
+        String table = type == MediaType.MOVIE ? "movies" : "shows";
+        String filterType = type.name().toLowerCase(Locale.ROOT);
+        List<IdNamePair> genres = jdbc.sql("""
+                SELECT DISTINCT g.id, g.name FROM genres g
+                JOIN (SELECT DISTINCT unnest(genres) AS id FROM %s) used ON used.id = g.id
+                WHERE g.type IN ('both', :type)
+                ORDER BY g.name, g.id
+                """.formatted(table)).param("type", filterType).query(FilterConfigService::mapOption).list();
+        List<IdNamePair> studios = jdbc.sql("""
+                SELECT DISTINCT s.id, s.name FROM studios s
+                JOIN (SELECT DISTINCT studios[1] AS id FROM %s) used ON used.id = s.id
+                ORDER BY s.name, s.id
+                """.formatted(table)).query(FilterConfigService::mapOption).list();
+        List<Integer> years = jdbc.sql("""
+                SELECT DISTINCT release_year FROM %s WHERE release_year IS NOT NULL ORDER BY release_year
+                """.formatted(table)).query(Integer.class).list();
+        List<String> ratings = jdbc.sql("""
+                SELECT DISTINCT parental_rating FROM %s WHERE parental_rating IS NOT NULL ORDER BY parental_rating
+                """.formatted(table)).query(String.class).list();
+        return new FilterConfig(filterType, List.copyOf(genres), List.copyOf(studios),
+                List.copyOf(years), List.copyOf(ratings));
     }
 
-    private List<String> getStringList(String key) {
-        LOGGER.info("Fetching string list from Redis for key: " + key);
-        Set<String> cachedSet = new HashSet<>(redis.lrange(key, 0, -1));
-        if (cachedSet.isEmpty()) {
-            LOGGER.warning("No strings found in Redis list for key: " + key);
-        } else {
-            LOGGER.info("Fetched " + cachedSet.size() + " strings for key: " + key);
-        }
-        return cachedSet.stream().sorted().toList();
+    private static IdNamePair mapOption(java.sql.ResultSet row, int rowNum) throws java.sql.SQLException {
+        return new IdNamePair(row.getInt("id"), row.getString("name"));
     }
 
-    private List<Integer> mapToInt(List<String> stringList) {
-        try {
-            return stringList.stream()
-                    .map(Integer::parseInt)
-                    .toList();
-        } catch (NumberFormatException e) {
-            LOGGER.severe("Error parsing integers from list: " + stringList + " - " + e.getMessage());
-            return List.of();
-        }
+    private record Snapshot(FilterConfig config, long loadedAt) {
     }
 }

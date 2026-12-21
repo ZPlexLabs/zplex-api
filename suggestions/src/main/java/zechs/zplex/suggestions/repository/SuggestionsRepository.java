@@ -52,11 +52,10 @@ public class SuggestionsRepository {
     }
 
     private PreparedStatementCreator statement(int count, UserAccess access) {
+        List<String> distinctRatings = new ArrayList<>();
+        distinctRatings.addAll(filterConfigService.getFilterConfig(MediaType.MOVIE).getParentalRatings());
+        distinctRatings.addAll(filterConfigService.getFilterConfig(MediaType.SHOW).getParentalRatings());
         return connection -> {
-            List<String> distinctRatings = new ArrayList<>();
-            distinctRatings.addAll(filterConfigService.getFilterConfig(MediaType.MOVIE).getParentalRatings());
-            distinctRatings.addAll(filterConfigService.getFilterConfig(MediaType.SHOW).getParentalRatings());
-
             PreparedStatement ps = connection.prepareStatement(SQL);
             ps.setInt(1, count);
             ps.setBoolean(2, access.isLibraryAllowed(Library.MOVIES.getId()));

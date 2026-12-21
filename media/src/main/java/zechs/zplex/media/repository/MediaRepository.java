@@ -29,7 +29,7 @@ public abstract class MediaRepository {
     private static final Logger LOGGER = Logger.getLogger(MediaRepository.class.getName());
 
     protected final JdbcTemplate jdbcTemplate;
-    protected final FilterConfig filterConfig;
+    private final FilterConfigService filterConfigService;
     protected final MediaType mediaType;
     protected final ParentalRatingNormalizer ratingNormalizer;
 
@@ -38,15 +38,17 @@ public abstract class MediaRepository {
         this.jdbcTemplate = jdbcTemplate;
         this.mediaType = mediaType;
         this.ratingNormalizer = ratingNormalizer;
-        this.filterConfig = filterConfigService.getFilterConfig(mediaType);
+        this.filterConfigService = filterConfigService;
     }
 
     protected abstract String getTableName();
 
     public List<MediaListItem> getMedia(Filter filter, SortBy sort, OrderBy order,
                                         Integer pageNumber, Integer pageSize, boolean includeNull, UserAccess access) {
+        FilterConfig filterConfig = filterConfigService.getFilterConfig(mediaType);
         FilterValidator.validateFilters(filter, filterConfig);
         FilterSanitizer.removeDuplicates(filter);
+        RatingParameters ratings = ratingParameters(access, filterConfig.getParentalRatings());
 
         int validatedPageNumber = pageNumber == null || pageNumber < 0 ? 0 : pageNumber;
         int validatedPageSize = pageSize == null || pageSize <= 0 ? 25 : pageSize;
@@ -57,20 +59,23 @@ public abstract class MediaRepository {
         String sql = "SELECT * FROM search_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
         return jdbcTemplate.query(connection ->
-                        prepareMediaStatement(connection, sql, filter, sort, order, includeNull, validatedPageNumber, validatedPageSize, access),
+                        prepareMediaStatement(connection, sql, filter, sort, order, includeNull,
+                                validatedPageNumber, validatedPageSize, access, ratings),
                 new MediaListItemMapper());
     }
 
     public Integer countMedia(Filter filter, SortBy sort, boolean includeNull, UserAccess access) {
+        FilterConfig filterConfig = filterConfigService.getFilterConfig(mediaType);
         FilterValidator.validateFilters(filter, filterConfig);
         FilterSanitizer.removeDuplicates(filter);
+        RatingParameters ratings = ratingParameters(access, filterConfig.getParentalRatings());
 
         LOGGER.log(Level.INFO, "Counting media: filter={0}, includeNull={1}", new Object[]{filter, includeNull});
 
         String sql = "SELECT count_media(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) AS total";
 
         List<Integer> results = jdbcTemplate.query(connection ->
-                        prepareMediaStatement(connection, sql, filter, sort, null, includeNull, null, null, access),
+                        prepareMediaStatement(connection, sql, filter, sort, null, includeNull, null, null, access, ratings),
                 (rs, rowNum) -> rs.getInt("total"));
 
         return results.isEmpty() ? 0 : results.getFirst();
@@ -78,7 +83,8 @@ public abstract class MediaRepository {
 
     private PreparedStatement prepareMediaStatement(Connection connection, String sql, Filter filter,
                                                     SortBy sort, OrderBy order, boolean includeNull,
-                                                    Integer pageNumber, Integer pageSize, UserAccess access) throws SQLException {
+                                                    Integer pageNumber, Integer pageSize, UserAccess access,
+                                                    RatingParameters ratings) throws SQLException {
         PreparedStatement ps = connection.prepareStatement(sql);
         int paramIndex = 1;
 
@@ -102,19 +108,19 @@ public abstract class MediaRepository {
             ps.setInt(paramIndex++, pageSize);
         }
 
-        paramIndex = setAccessParams(ps, paramIndex, connection, access);
+        setAccessParams(ps, paramIndex, connection, access, ratings);
 
         return ps;
     }
 
     // Binds the four trailing access params: allowed ratings (NULL = no ceiling), allowUnrated, unrated ratings, blacklist ids.
-    private int setAccessParams(PreparedStatement ps, int index, Connection connection, UserAccess access) throws SQLException {
-        setArrayExact(ps, index++, connection, allowedRatings(access), "TEXT");
+    private void setAccessParams(PreparedStatement ps, int index, Connection connection, UserAccess access,
+                                 RatingParameters ratings) throws SQLException {
+        setArrayExact(ps, index++, connection, ratings.allowed(), "TEXT");
         ps.setBoolean(index++, access.isAllowUnrated());
-        setArrayExact(ps, index++, connection, unratedRatings(), "TEXT");
+        setArrayExact(ps, index++, connection, ratings.unrated(), "TEXT");
         Set<Integer> blacklist = access.getBlacklistedTmdbIds(mediaType);
         setArrayExact(ps, index++, connection, blacklist.toArray(new Integer[0]), "INTEGER");
-        return index;
     }
 
     // Access WHERE fragment for inline queries (7 placeholders): keeps rows within the rating ceiling (or unrated when allowed) and not blacklisted.
@@ -127,9 +133,10 @@ public abstract class MediaRepository {
     }
 
     // Binds the 7 placeholders of accessPredicateSql in order; returns the next index.
-    protected int bindAccessPredicate(PreparedStatement ps, int index, Connection connection, UserAccess access) throws SQLException {
-        String[] allowed = allowedRatings(access);
-        String[] unrated = unratedRatings();
+    protected int bindAccessPredicate(PreparedStatement ps, int index, Connection connection, UserAccess access,
+                                      RatingParameters ratings) throws SQLException {
+        String[] allowed = ratings.allowed();
+        String[] unrated = ratings.unrated();
         Integer[] blacklist = access.getBlacklistedTmdbIds(mediaType).toArray(new Integer[0]);
         setArrayExact(ps, index++, connection, allowed, "TEXT");
         setArrayExact(ps, index++, connection, allowed, "TEXT");
@@ -141,12 +148,16 @@ public abstract class MediaRepository {
         return index;
     }
 
-    private String[] allowedRatings(UserAccess access) {
-        return ratingNormalizer.allowedRatings(filterConfig.getParentalRatings(), access.getMaxRatingRank());
+    protected RatingParameters ratingParameters(UserAccess access) {
+        return ratingParameters(access, filterConfigService.getFilterConfig(mediaType).getParentalRatings());
     }
 
-    private String[] unratedRatings() {
-        return ratingNormalizer.unratedRatings(filterConfig.getParentalRatings());
+    private RatingParameters ratingParameters(UserAccess access, List<String> ratings) {
+        return new RatingParameters(ratingNormalizer.allowedRatings(ratings, access.getMaxRatingRank()),
+                ratingNormalizer.unratedRatings(ratings));
+    }
+
+    protected record RatingParameters(String[] allowed, String[] unrated) {
     }
 
     private Array createArrayOrNull(Connection connection, Object[] values, String sqlType) throws SQLException {

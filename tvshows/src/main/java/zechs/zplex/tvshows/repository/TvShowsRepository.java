@@ -63,9 +63,10 @@ public class TvShowsRepository extends MediaRepository {
                     LIMIT ?
                 """.formatted(accessPredicateSql("s"));
         LOGGER.info("Fetching " + count + " latest shows from database...");
+        RatingParameters ratings = ratingParameters(access);
         return jdbcTemplate.query(connection -> {
             PreparedStatement ps = connection.prepareStatement(sql);
-            int index = bindAccessPredicate(ps, 1, connection, access);
+            int index = bindAccessPredicate(ps, 1, connection, access, ratings);
             ps.setInt(index, count);
             return ps;
         }, new LatestTvShowMapper());
