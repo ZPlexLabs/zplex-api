@@ -303,7 +303,7 @@ public class TvShowsController {
                 LOGGER.log(Level.WARNING, "Access denied to TV Show id " + tmdbId + " for user " + user.getUsername());
                 return notFound(tmdbId);
             }
-            List<Episode> episodes = tvShowsRepository.getEpisodesBySeasonId(seasonId);
+            List<Episode> episodes = tvShowsRepository.getEpisodesBySeasonId(tmdbId, seasonId);
             if (episodes == null || episodes.isEmpty()) {
                 LOGGER.log(Level.WARNING, "No episodes found for Season with id " + seasonId);
                 return ResponseEntity.status(HttpStatus.NOT_FOUND)

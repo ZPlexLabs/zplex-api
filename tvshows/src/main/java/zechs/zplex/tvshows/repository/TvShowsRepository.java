@@ -111,16 +111,18 @@ public class TvShowsRepository extends MediaRepository {
         return jdbcTemplate.query(sql, new SeasonMapper(), tmdbId);
     }
 
-    public List<Episode> getEpisodesBySeasonId(Integer seasonId) {
+    public List<Episode> getEpisodesBySeasonId(Integer tmdbId, Integer seasonId) {
         String sql = """
                 SELECT id, title, episode_number, season_number, overview, runtime,
                        To_char(To_timestamp(airdate / 1000), 'DD/MM/YYYY') AS release_date,
                        still_path, file_id
                 FROM   episodes
                 WHERE  season_id = ?
+                  AND EXISTS (SELECT 1 FROM seasons
+                              WHERE id = episodes.season_id AND show_id = ?)
                 ORDER  BY episode_number
                 """;
         LOGGER.info("Fetching episodes for Season ID " + seasonId + " from database...");
-        return jdbcTemplate.query(sql, new EpisodeMapper(), seasonId);
+        return jdbcTemplate.query(sql, new EpisodeMapper(), seasonId, tmdbId);
     }
 }

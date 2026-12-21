@@ -53,6 +53,7 @@ over-rated or blacklisted titles are dropped. Detail endpoints return `404` (ind
 from a missing title) when the title is denied or blacklisted. Suggestion responses are cached
 per user (cache key includes an access fingerprint) so access changes take effect without
 leaking restricted titles.
+Episode requests also require the season to belong to the requested show.
 
 `POST /api/auth/login` is protected by a Valkey/Redis fixed-window rate-limiter keyed by
 client IP (`X-Forwarded-For` first hop, else remote address). Failed attempts increment the
