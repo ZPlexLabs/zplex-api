@@ -136,7 +136,8 @@ The list below reflects what the runtime currently requires.
 | Variable | Description | Example |
 |----------|-------------|---------|
 | `ADMIN_PASSWORD` | Password for bootstrap admin provisioning at startup. | `admin123` |
-| `SECRET_KEY` | HS256 signing key (min 32 chars) used for access/refresh/stream-grant JWTs. | `supersecretkey123...` |
+| `SECRET_KEY` | HS256 signing key (min 32 chars) used for access and refresh JWTs. | `supersecretkey123...` |
+| `STREAM_GRANT_SECRET` | Separate stream-grant signing key (at least 32 UTF-8 bytes), matching the Worker and different from `SECRET_KEY`. | `different-stream-secret...` |
 | `ZPLEX_DATABASE_URL` | Database URL without `jdbc:` prefix. | `postgresql://localhost:5432/zplex` |
 | `ZPLEX_DATABASE_USERNAME` | Database username. | `zplex_user` |
 | `ZPLEX_DATABASE_PASSWORD` | Database password. | `mypassword` |
@@ -188,6 +189,7 @@ Create a `.env` file (or export vars manually):
 ```bash
 ADMIN_PASSWORD=sirzechs
 SECRET_KEY=supersecretkey256bit
+STREAM_GRANT_SECRET=replace-with-separate-secret-at-least-32-bytes
 ZPLEX_DATABASE_URL=postgresql://localhost:5432/zplex
 ZPLEX_DATABASE_USERNAME=zplex_user
 ZPLEX_DATABASE_PASSWORD=mypassword

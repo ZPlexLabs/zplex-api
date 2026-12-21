@@ -32,6 +32,7 @@ public class JwtUtil {
     private static final String TOKEN_ISSUER = "zplex-api";
     private static final int MIN_KEY_LENGTH = 32;
     private final SecretKey jwtKey;
+    private final SecretKey streamGrantKey;
 
     public JwtUtil() {
         String secretKey = System.getenv("SECRET_KEY");
@@ -42,6 +43,16 @@ public class JwtUtil {
         }
 
         jwtKey = Keys.hmacShaKeyFor(secretKey.getBytes(StandardCharsets.UTF_8));
+
+        String grantSecret = System.getenv("STREAM_GRANT_SECRET");
+        if (grantSecret == null || grantSecret.getBytes(StandardCharsets.UTF_8).length < MIN_KEY_LENGTH) {
+            throw new IllegalStateException("STREAM_GRANT_SECRET must be at least "
+                    + MIN_KEY_LENGTH + " bytes.");
+        }
+        if (grantSecret.equals(secretKey)) {
+            throw new IllegalStateException("STREAM_GRANT_SECRET must be different from SECRET_KEY.");
+        }
+        streamGrantKey = Keys.hmacShaKeyFor(grantSecret.getBytes(StandardCharsets.UTF_8));
     }
 
     public AuthenticatedUser extractUser(String token) throws JwtTokenNotValid {
@@ -142,7 +153,7 @@ public class JwtUtil {
                 .issuer(TOKEN_ISSUER)
                 .issuedAt(new Date(currentTimeMillis))
                 .expiration(new Date(currentTimeMillis + Duration.ofMinutes(STREAM_GRANT_VALIDATE_IN_MINUTES).toMillis()))
-                .signWith(jwtKey, Jwts.SIG.HS256)
+                .signWith(streamGrantKey, Jwts.SIG.HS256)
                 .compact();
     }
 
