@@ -290,6 +290,14 @@ users must sign in again. Apply `003_watch_state_ownership.sql` before the watch
 Its foreign keys validate existing relationships; review and reconcile any orphaned
 records before retrying a failed migration. The migration does not silently delete them.
 
+API migration files `001` through `003` can also be executed as complete scripts in a
+SQL editor, in order, and rerun. Each file is atomic; existing objects are retained.
+Watch-state legacy initialization runs only when `resume_visible` is first added,
+so reruns do not change later playback decisions. Existing objects must have their
+expected definitions; these scripts do not repair arbitrary schema drift.
+Manual execution does not record migration versions. Run the matching Sync migration
+runner afterwards to reconcile the ledger; do not insert version rows manually.
+
 ### 📂 Streaming from Google Drive
 
 Set `ZPLEX_STREAM_HOST` to the [Worker](https://github.com/ZPlexLabs/zplex-stream)

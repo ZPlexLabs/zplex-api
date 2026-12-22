@@ -1,3 +1,7 @@
+DO $migration$
+BEGIN
+SET LOCAL search_path = public, pg_catalog;
+PERFORM pg_advisory_xact_lock(209151998);
 CREATE TABLE IF NOT EXISTS users (
     username varchar(255) PRIMARY KEY,
     first_name varchar(255) NOT NULL,
@@ -81,3 +85,5 @@ CREATE INDEX IF NOT EXISTS idx_played_username ON played (username);
 CREATE INDEX IF NOT EXISTS idx_watchlist_username ON watchlist (username);
 CREATE INDEX IF NOT EXISTS idx_playlist_username ON playlist (username);
 CREATE INDEX IF NOT EXISTS idx_playlist_item_playlist_id ON playlist_item (playlist_id);
+END;
+$migration$;
