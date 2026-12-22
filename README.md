@@ -314,61 +314,44 @@ The shared database has three responsibilities:
 | `zplex_api` (or existing API login) | Read catalog data and manage accounts, sessions, and user-owned playback data; no catalog writes or schema changes. |
 
 See the [Sync setup guide](https://github.com/ZPlexLabs/zplex-sync#database-users-and-permissions-postgresql-19)
-for role creation, object ownership, and Sync permissions. After the complete
-migration set, run the following in `zplex` as `zplex_admin`, substituting your
-API role name if different. The API role must already have database `CONNECT` and
-`USAGE` on schema `public`:
+for role creation and ownership. Its `scripts/provision-db-role.sql` is the single
+source for runtime grants, applied automatically after the GitHub migration job.
+For manual migrations, run it as `zplex_admin` after the complete schema set;
+`-v api_role=<login>` selects an existing dedicated API login instead of `zplex_api`.
+Both runtimes need database `CONNECT` and schema `USAGE`.
 
-```sql
-BEGIN;
-GRANT SELECT ON TABLE
-    public.files, public.movies, public.movie_casts, public.movie_crews,
-    public.movie_external_links, public.genres, public.studios, public.shows,
-    public.show_casts, public.show_crews, public.show_external_links,
-    public.seasons, public.episodes, public.movie_details_mv, public.show_details_mv
-TO zplex_api;
+The API grants follow current repository/service operations, not blanket CRUD:
 
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-    public.users, public.refresh_tokens, public.auth_sessions, public.auth_refresh_tokens,
-    public.user_blacklist, public.watch_progress, public.played, public.watchlist,
-    public.playlist, public.playlist_item
-TO zplex_api;
+| Objects | API privileges | Code requiring them |
+|---|---|---|
+| `files`, `movies`, `shows`, `seasons`, `episodes`, `genres`, `studios`, movie/show casts and crews, both materialized views | `SELECT` | Catalog browsing, filters, stream-grant file checks, details and next-up. External links are already materialized in detail views; no direct external-link table grant is needed. |
+| `users`, `auth_sessions` | `SELECT, INSERT, UPDATE, DELETE` | Account creation/edit/removal, pessimistic account/session locks, session creation/revocation/expiry cleanup. |
+| `auth_refresh_tokens` | `SELECT, INSERT, UPDATE` | Rotation and reuse detection; deletion cascades from `auth_sessions`. |
+| `refresh_tokens` (legacy) | `DELETE`, plus `SELECT (user_id)` | Only legacy-token cleanup in `UserService.deleteUser`; no inserts, token reads, or identity sequence access. |
+| `user_blacklist`, `played`, `watchlist` | `SELECT, INSERT, DELETE` | Add/check/remove entries; current services do not update these rows. |
+| `watch_progress`, `playlist`, `playlist_item` | `SELECT, INSERT, UPDATE, DELETE` | Progress updates, resume decisions, playlist edits and item reordering. |
+| Identity sequences for `watch_progress`, `played`, `watchlist`, `playlist`, `playlist_item` | `USAGE` | JPA `IDENTITY` inserts. Provisioning resolves actual sequence names from their tables. |
+| `fetch_titles_for_today`, `catalog_candidates`, `search_catalog_media`, `count_catalog_media` (current signatures) | `EXECUTE` | Suggestions and catalog queries; functions run with caller permissions. |
+| Migration ledger, refresh functions and materialized-view `MAINTAIN` | None | Administrative/indexing work, never API runtime work. |
 
-GRANT USAGE ON SEQUENCE
-    public.refresh_tokens_id_seq, public.watch_progress_id_seq, public.played_id_seq,
-    public.watchlist_id_seq, public.playlist_id_seq, public.playlist_item_id_seq
-TO zplex_api;
+Evidence: [authentication/session SQL](auth/src/main/java/zechs/zplex/auth/service/TokenService.java),
+[account/legacy-token deletion](auth/src/main/java/zechs/zplex/auth/service/UserService.java),
+[catalog queries](media/src/main/java/zechs/zplex/media/repository/MediaRepository.java), and
+[user-data services](userdata/src/main/java/zechs/zplex/userdata/service/).
 
-DO $$
-DECLARE
-    signature regprocedure;
-BEGIN
-    FOR signature IN
-        SELECT p.oid::regprocedure
-        FROM pg_proc p
-        WHERE p.pronamespace = 'public'::regnamespace
-          AND p.prokind = 'f'
-          AND p.proname IN ('fetch_titles_for_today', 'search_media', 'count_media',
-              'catalog_candidates', 'search_catalog_media', 'count_catalog_media')
-    LOOP
-        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO zplex_api', signature);
-    END LOOP;
-END;
-$$;
-COMMIT;
-```
-
-The sequence names above match the supplied baseline migrations; use the actual
-identity sequence names if a legacy installation renamed them. Query functions
-run with caller permissions and may read account/watch-state tables as well as
-catalog tables. Rerun these grants after migrations introduce new objects.
+Provisioning resets known object and column grants for `PUBLIC` and both runtime
+roles, revokes public function execution, and rejects elevated attributes,
+runtime role memberships, unexpected owners, or effective database/schema `CREATE`.
+It does not automatically transfer existing object ownership. New project objects
+receive no broad runtime defaults; extend explicit grants with future schema changes.
 
 Do not grant the API schema `CREATE`, migration-ledger access, materialized-view
 refresh rights, object ownership, or membership in `zplex_admin`. It needs neither
-`SUPERUSER` nor `CREATEDB`, `CREATEROLE`, or `BYPASSRLS`. On an existing installation,
-check inherited role/`PUBLIC` privileges too: granting only the permissions above
-does not remove previous broader access. Hibernate validates the schema; it does
-not require migration permissions.
+`SUPERUSER` nor `CREATEDB`, `CREATEROLE`, `REPLICATION`, or `BYPASSRLS`.
+Hibernate validates the schema; it does not require migration permissions.
+These roles separate services, not individual app users: the API login can access
+all application accounts. Per-account access remains enforced by API authorization,
+not PostgreSQL row-level security.
 
 ### 📂 Streaming from Google Drive
 
