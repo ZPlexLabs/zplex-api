@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -22,3 +23,6 @@ jobs:
           cache: maven
       - name: Build and run tests
         run: sh ./mvnw -B -ntp clean verify
+      - name: Build production image
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        run: docker build --tag zplex-api:ci .

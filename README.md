@@ -422,8 +422,10 @@ Run directly with Maven:
 ```
 
 Pull requests, including Renovate updates, run `sh ./mvnw -B -ntp clean verify` on
-JDK 21 using `.github/workflows/ci.yml`. The image-publishing workflow reuses the same
-checks before publishing on pushes and manual runs; pull requests do not publish images.
+JDK 21 and build the production Dockerfile without publishing an image. The existing
+tests cover the filter parser; they do not exercise API endpoints or external services.
+The image-publishing workflow reuses `.github/workflows/ci.yml` before publishing on
+pushes and manual runs; pull requests do not publish images.
 
 ---
 
