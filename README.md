@@ -298,6 +298,78 @@ expected definitions; these scripts do not repair arbitrary schema drift.
 Manual execution does not record migration versions. Run the matching Sync migration
 runner afterwards to reconcile the ledger; do not insert version rows manually.
 
+#### Database runtime permissions
+
+Use a separate API database login, such as `zplex_api` (an existing dedicated
+login is also fine). Configure it through `ZPLEX_DATABASE_USERNAME` and
+`ZPLEX_DATABASE_PASSWORD` in the API deployment, not through the migration admin
+secrets. This PostgreSQL login is unrelated to application users or `ADMIN_PASSWORD`.
+
+The shared database has three responsibilities:
+
+| Login | Responsibility |
+|---|---|
+| `zplex_admin` | Own ZPlex schema objects and apply migrations using `ZPLEX_DATABASE_ADMIN_USER` / `ZPLEX_DATABASE_ADMIN_PASSWORD` in the Sync migration workflow. |
+| `zplex_sync` | Read/write catalog data and execute materialized-view refresh functions; no access to account data. |
+| `zplex_api` (or existing API login) | Read catalog data and manage accounts, sessions, and user-owned playback data; no catalog writes or schema changes. |
+
+See the [Sync setup guide](https://github.com/ZPlexLabs/zplex-sync#database-users-and-permissions-postgresql-19)
+for role creation, object ownership, and Sync permissions. After the complete
+migration set, run the following in `zplex` as `zplex_admin`, substituting your
+API role name if different. The API role must already have database `CONNECT` and
+`USAGE` on schema `public`:
+
+```sql
+BEGIN;
+GRANT SELECT ON TABLE
+    public.files, public.movies, public.movie_casts, public.movie_crews,
+    public.movie_external_links, public.genres, public.studios, public.shows,
+    public.show_casts, public.show_crews, public.show_external_links,
+    public.seasons, public.episodes, public.movie_details_mv, public.show_details_mv
+TO zplex_api;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
+    public.users, public.refresh_tokens, public.auth_sessions, public.auth_refresh_tokens,
+    public.user_blacklist, public.watch_progress, public.played, public.watchlist,
+    public.playlist, public.playlist_item
+TO zplex_api;
+
+GRANT USAGE ON SEQUENCE
+    public.refresh_tokens_id_seq, public.watch_progress_id_seq, public.played_id_seq,
+    public.watchlist_id_seq, public.playlist_id_seq, public.playlist_item_id_seq
+TO zplex_api;
+
+DO $$
+DECLARE
+    signature regprocedure;
+BEGIN
+    FOR signature IN
+        SELECT p.oid::regprocedure
+        FROM pg_proc p
+        WHERE p.pronamespace = 'public'::regnamespace
+          AND p.prokind = 'f'
+          AND p.proname IN ('fetch_titles_for_today', 'search_media', 'count_media',
+              'catalog_candidates', 'search_catalog_media', 'count_catalog_media')
+    LOOP
+        EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO zplex_api', signature);
+    END LOOP;
+END;
+$$;
+COMMIT;
+```
+
+The sequence names above match the supplied baseline migrations; use the actual
+identity sequence names if a legacy installation renamed them. Query functions
+run with caller permissions and may read account/watch-state tables as well as
+catalog tables. Rerun these grants after migrations introduce new objects.
+
+Do not grant the API schema `CREATE`, migration-ledger access, materialized-view
+refresh rights, object ownership, or membership in `zplex_admin`. It needs neither
+`SUPERUSER` nor `CREATEDB`, `CREATEROLE`, or `BYPASSRLS`. On an existing installation,
+check inherited role/`PUBLIC` privileges too: granting only the permissions above
+does not remove previous broader access. Hibernate validates the schema; it does
+not require migration permissions.
+
 ### 📂 Streaming from Google Drive
 
 Set `ZPLEX_STREAM_HOST` to the [Worker](https://github.com/ZPlexLabs/zplex-stream)
