@@ -422,8 +422,8 @@ Run directly with Maven:
 ```
 
 Pull requests, including Renovate updates, run `sh ./mvnw -B -ntp clean verify` on
-JDK 21 to build all modules and run the existing tests. Docker images are published
-only on the existing push and manual workflow triggers, not on pull requests.
+JDK 21 using `.github/workflows/ci.yml`. The image-publishing workflow reuses the same
+checks before publishing on pushes and manual runs; pull requests do not publish images.
 
 ---
 
