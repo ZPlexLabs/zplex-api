@@ -421,6 +421,10 @@ Run directly with Maven:
 ./mvnw spring-boot:run -pl api
 ```
 
+Pull requests, including Renovate updates, run `sh ./mvnw -B -ntp clean verify` on
+JDK 21 to build all modules and run the existing tests. Docker images are published
+only on the existing push and manual workflow triggers, not on pull requests.
+
 ---
 
 ## 📚 Tech stack & dependencies
@@ -438,7 +442,7 @@ Multi-module Maven project (modules: `api`, `auth`, `common`, `config`, `filter-
 | antlr4 | 4.13.2 | filter-parser DSL grammar |
 | postgresql | managed by Boot BOM (42.7.x) | JDBC driver |
 
-Build gate (no tests in this project): `./mvnw -q -DskipTests package`.
+Build gate: `sh ./mvnw -q -DskipTests package`.
 
 > Note: the `json.version` property in the parent POM is currently unused (no `org.json`
 > dependency references it).
