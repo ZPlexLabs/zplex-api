@@ -230,7 +230,7 @@ not stable person IDs, so matching trimmed names (ignoring case) are grouped tog
 
 - Java 21+
 - Maven 3.9+
-- PostgreSQL
+- PostgreSQL 19
 - Redis
 
 ---
@@ -262,7 +262,7 @@ The list below reflects what the runtime currently requires.
 | `ZPLEX_API_DOCS_ENABLED` | Enable Swagger UI and OpenAPI endpoints. When enabled they are public. | `false` |
 | `ZPLEX_DATABASE_SSL_MODE` | PostgreSQL JDBC `sslmode`. Use `disable` only for isolated local development. | `require` |
 | `ZPLEX_REDIS_TLS_ENABLED` | Whether the Lettuce connection uses TLS. Use `false` only locally. | `true` |
-| `REDIS_USERNAME` / `REDIS_PASSWORD` | Valkey authentication; set both for Aiven. | Unset locally |
+| `REDIS_USERNAME` / `REDIS_PASSWORD` | Valkey credentials when authentication is enabled. | Unset locally |
 | `ZPLEX_SHOW_SQL` | Enable Hibernate SQL logging for local diagnosis. | `false` |
 
 **Spring Boot Properties (auto-configured in `application.properties`):**
@@ -277,7 +277,7 @@ spring.jpa.properties.hibernate.jdbc.time_zone=UTC
 ````
 
 For an isolated local database and Valkey, set `ZPLEX_DATABASE_SSL_MODE=disable` and
-`ZPLEX_REDIS_TLS_ENABLED=false` before starting the API. Keep TLS enabled on Render/Aiven.
+`ZPLEX_REDIS_TLS_ENABLED=false` before starting the API. Keep TLS enabled for remote services.
 Hibernate reads and writes timestamps in UTC; API instants are emitted in UTC.`
 
 Before deployment, run the **Migrate shared database** workflow in
