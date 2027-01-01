@@ -280,11 +280,11 @@ For an isolated local database and Valkey, set `ZPLEX_DATABASE_SSL_MODE=disable`
 `ZPLEX_REDIS_TLS_ENABLED=false` before starting the API. Keep TLS enabled for remote services.
 Hibernate reads and writes timestamps in UTC; API instants are emitted in UTC.`
 
-Before deployment, run the **Migrate shared database** workflow in
-[zplex-sync](https://github.com/ZPlexLabs/zplex-sync) using the matching API ref.
-It applies the catalog baseline, the API-owned migrations, and then the catalog
-search/status/playstate migration (`catalog:003`). Hibernate validates the result
-at startup instead of modifying the database. Apply `002_auth_sessions.sql` before upgrading
+Database migrations are not run by the API deployment pipeline. Apply the API-owned
+migrations separately, and run the catalog migration workflow in
+[zplex-sync](https://github.com/ZPlexLabs/zplex-sync) when needed. The Sync workflow
+does not apply API migrations. Hibernate validates the result at startup instead of
+modifying the database. Apply `002_auth_sessions.sql` before upgrading
 to the PostgreSQL session model. Tokens issued by older versions do not carry a session ID;
 users must sign in again. Apply `003_watch_state_ownership.sql` before the watch-state release.
 Its foreign keys validate existing relationships; review and reconcile any orphaned
@@ -295,8 +295,8 @@ SQL editor, in order, and rerun. Each file is atomic; existing objects are retai
 Watch-state legacy initialization runs only when `resume_visible` is first added,
 so reruns do not change later playback decisions. Existing objects must have their
 expected definitions; these scripts do not repair arbitrary schema drift.
-Manual execution does not record migration versions. Run the matching Sync migration
-runner afterwards to reconcile the ledger; do not insert version rows manually.
+Manual API migration execution does not record migration versions. The Sync migration
+ledger tracks catalog migrations only; do not insert API version rows manually.
 
 #### Database runtime permissions
 
@@ -309,16 +309,15 @@ The shared database has three responsibilities:
 
 | Login | Responsibility |
 |---|---|
-| `zplex_admin` | Own ZPlex schema objects and apply migrations using `ZPLEX_DATABASE_ADMIN_USER` / `ZPLEX_DATABASE_ADMIN_PASSWORD` in the Sync migration workflow. |
+| `zplex_admin` | Own catalog objects and apply catalog migrations using `ZPLEX_DATABASE_ADMIN_USER` / `ZPLEX_DATABASE_ADMIN_PASSWORD` in the Sync migration workflow. |
 | `zplex_sync` | Read/write catalog data and execute materialized-view refresh functions; no access to account data. |
 | `zplex_api` (or existing API login) | Read catalog data and manage accounts, sessions, and user-owned playback data; no catalog writes or schema changes. |
 
 See the [Sync setup guide](https://github.com/ZPlexLabs/zplex-sync#database-users-and-permissions-postgresql-19)
-for role creation and ownership. Its `scripts/provision-db-role.sql` is the single
-source for runtime grants, applied automatically after the GitHub migration job.
-For manual migrations, run it as `zplex_admin` after the complete schema set;
-`-v api_role=<login>` selects an existing dedicated API login instead of `zplex_api`.
-Both runtimes need database `CONNECT` and schema `USAGE`.
+for catalog role creation and ownership. The Sync workflow provisions catalog
+grants, not grants on API tables or their sequences. The API schema owner must
+manage the required API grants separately. Both runtimes need database `CONNECT`
+and schema `USAGE`.
 
 The API grants follow current repository/service operations, not blanket CRUD:
 
@@ -339,11 +338,8 @@ Evidence: [authentication/session SQL](auth/src/main/java/zechs/zplex/auth/servi
 [catalog queries](media/src/main/java/zechs/zplex/media/repository/MediaRepository.java), and
 [user-data services](userdata/src/main/java/zechs/zplex/userdata/service/).
 
-Provisioning resets known object and column grants for `PUBLIC` and both runtime
-roles, revokes public function execution, and rejects elevated attributes,
-runtime role memberships, unexpected owners, or effective database/schema `CREATE`.
-It does not automatically transfer existing object ownership. New project objects
-receive no broad runtime defaults; extend explicit grants with future schema changes.
+Consult the Sync setup guide for catalog provisioning and ownership checks. Review
+and extend the API grants when API schema changes introduce new runtime operations.
 
 Do not grant the API schema `CREATE`, migration-ledger access, materialized-view
 refresh rights, object ownership, or membership in `zplex_admin`. It needs neither
@@ -406,10 +402,21 @@ Configure `/health` as Render's health check path as well; no external keep-aliv
 needed. JVM defaults use up to 50% of the container memory for heap and two available
 processors; override `JAVA_TOOL_OPTIONS` only if the service size requires it.
 
-GitHub Actions publishes `sha-<full commit SHA>` image tags. For Render image
-deployments, select the published digest (`zplex-api@sha256:...`) rather than a mutable
-`latest` tag. Run the shared database migration for the selected release first and
-provide runtime secrets through Render, not image build arguments.
+GitHub Actions runs CI before publishing `sha-<full commit SHA>` and, for the current
+main commit, `latest`. After a successful main-branch push, it asks Render to deploy
+the published image digest; stale runs do not trigger deployment. Manual workflow
+runs publish images but do not deploy.
+
+Configure Render as an image-backed service for the same Docker Hub repository,
+and set its deploy hook URL as the GitHub Actions secret `RENDER_DEPLOY_HOOK_URL`.
+Keep the hook URL private and provide runtime secrets through Render, not image
+build arguments. Render accepting the hook means the deployment started or was
+queued, not that it succeeded; check the Render deploy status and `/health`.
+
+The workflow does not run or wait for database migrations. Apply any required API
+and catalog migrations separately; investigate and correct failed deployments
+manually. For rollback, select a previously published digest that remains available
+in the registry.
 
 ---
 

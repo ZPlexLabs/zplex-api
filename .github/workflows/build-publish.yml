@@ -9,20 +9,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: zplex-api-image-publish
+  queue: max
+
 jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
-  # ----------------------
-  # Job 2: Build & Push Docker Image
-  # ----------------------
   docker:
     runs-on: ubuntu-latest
     needs: test
+    timeout-minutes: 30
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+
+      - name: Select image tags
+        id: tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ secrets.DOCKER_USERNAME }}/zplex-api
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          {
+            echo 'tags<<EOF'
+            echo "$IMAGE:sha-$GITHUB_SHA"
+            if [ "$GITHUB_SHA" = "$main_sha" ]; then
+              echo "$IMAGE:latest"
+            fi
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -35,9 +54,45 @@ jobs:
           password: ${{ secrets.DOCKER_PASSWORD }}
 
       - name: Build and push Docker image
+        id: image
         uses: docker/build-push-action@v7
         with:
           context: .
           file: ./Dockerfile
           push: true
-          tags: ${{ secrets.DOCKER_USERNAME }}/zplex-api:sha-${{ github.sha }}
+          tags: ${{ steps.tags.outputs.tags }}
+
+      - name: Check whether this push is still current
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          if [ "$GITHUB_SHA" = "$main_sha" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'A newer main commit exists; skipping this deployment.'
+          fi
+
+      - name: Trigger Render deployment
+        if: steps.current.outputs.deploy == 'true'
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          IMAGE_REPOSITORY: docker.io/${{ secrets.DOCKER_USERNAME }}/zplex-api
+          IMAGE_DIGEST: ${{ steps.image.outputs.digest }}
+        run: |
+          set -euo pipefail
+          : "${RENDER_DEPLOY_HOOK_URL:?Set the RENDER_DEPLOY_HOOK_URL repository secret}"
+          if [[ ! "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::The image build did not return a valid digest.'
+            exit 1
+          fi
+          status="$(curl --silent --show-error --get --output /dev/null --write-out '%{http_code}' \
+            --data-urlencode "imgURL=$IMAGE_REPOSITORY@$IMAGE_DIGEST" "$RENDER_DEPLOY_HOOK_URL")"
+          case "$status" in
+            200) echo 'Render started the deployment.' ;;
+            202) echo 'Render queued the deployment.' ;;
+            *) echo "::error::Render rejected the deployment request (HTTP $status)."; exit 1 ;;
+          esac
